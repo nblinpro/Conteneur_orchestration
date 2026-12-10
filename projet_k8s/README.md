@@ -402,12 +402,39 @@ kubectl run test --rm -it --image=busybox:1.36 -n dotnetgigs -- nc -zv -w 3 sql-
 # => Connection timed out
 ```
 
-**Erreurs dans Kibana** : arrêter SQL Server, recharger le site (erreur), puis ouvrir la recherche « Erreurs des services ».
+**Erreurs dans Kibana** : on provoque une panne en arrêtant SQL Server, puis on retrouve les erreurs dans Kibana.
 
-```bash
-kubectl scale deploy/sql-data -n dotnetgigs --replicas=0
-kubectl scale deploy/sql-data -n dotnetgigs --replicas=1
-```
+1. Arrêter SQL Server :
+
+   ```bash
+   kubectl scale deploy/sql-data -n dotnetgigs --replicas=0
+   ```
+
+2. Ouvrir `https://dotnetgigs.local` et recharger la page 2 ou 3 fois : le site affiche une erreur
+   (la page peut mettre quelques secondes à répondre, les API attendent SQL Server avant d'abandonner).
+3. Attendre environ 30 secondes (le temps que Fluent Bit envoie les logs à Elasticsearch), puis dans Kibana :
+   - menu de gauche **Analytics → Discover** ;
+   - en haut à droite **Open** → **« Erreurs des services (level ERROR) »** (ne pas taper ce nom dans la barre
+     de recherche : c'est une recherche sauvegardée, elle remplit seule la barre avec `level : "ERROR"`) ;
+   - période en haut à droite : **Last 15 minutes**, puis **Refresh** ;
+   - cliquer sur la flèche ↗ d'une ligne pour lire l'erreur complète (message et pile d'appels).
+
+   On remonte toute la chaîne de la panne :
+   - **jobs-api** : `SqlException: A network-related or instance-specific error occurred while establishing a connection to SQL Server`
+     (il n'arrive plus à joindre la base) ;
+   - **web** : `ArgumentNullException ... Views/Home/Index.cshtml:line 2` (il ne reçoit pas la liste des offres et la page plante).
+
+   Pour un seul service, compléter la barre de recherche : `level : "ERROR" and kubernetes.labels.app : "jobs-api"`.
+   Le dashboard **« Service jobs-api »** montre aussi ces erreurs : barres `ERROR` à côté des barres `INFO`.
+
+4. Remettre SQL Server en route et attendre qu'il soit prêt (`1/1 Running`, 30 à 60 secondes), puis `Ctrl+C` :
+
+   ```bash
+   kubectl scale deploy/sql-data -n dotnetgigs --replicas=1
+   kubectl get pods -n dotnetgigs -l app=sql-data -w
+   ```
+
+   Les données sont conservées (disque persistant). Recharger le site pour vérifier qu'il refonctionne.
 
 **Helm** : changer une valeur puis revenir en arrière.
 

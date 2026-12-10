@@ -84,7 +84,8 @@ fluent-bit:
           Skip_Long_Lines On
 
     # FILTERS :
-    #   1. multiline  : .NET écrit chaque message sur 2 lignes, on les recolle
+    #   1. multiline  : .NET écrit un message sur plusieurs lignes (2 lignes, ou 40 pour une erreur
+    #                   avec sa pile d'appels) : on les recolle en une seule entrée
     #   2. lua        : enlève les codes couleur et crée le champ "level" (INFO, ERROR...)
     #   3. kubernetes : ajoute le nom du pod, le namespace et les labels (app, tier)
     filters: |
@@ -106,15 +107,21 @@ fluent-bit:
           Merge_Log On
           Keep_Log Off
 
-    # Règle du filtre multiline : une ligne qui commence par un espace
-    # est la suite de la ligne précédente
+    # Règle du filtre multiline :
+    #   - un message .NET commence par son niveau : "info: ", "warn: ", "fail: "...
+    #     (éventuellement entouré de codes couleur \e[..m) ;
+    #   - toute ligne qui ne commence PAS par un niveau est la suite du message précédent
+    #     (pile d'appels "at ...", "--- End of stack trace ---", lignes vides...).
+    # Une erreur entière reste donc une seule entrée de niveau ERROR dans Kibana.
+    # Les logs qui ne viennent pas de .NET (SQL Server, Redis, RabbitMQ) ne commencent jamais
+    # par un niveau .NET : ils passent tels quels, une ligne = une entrée.
     customParsers: |
       [MULTILINE_PARSER]
           name          dotnet
           type          regex
           flush_timeout 2000
-          rule          "start_state"  "/^\S/"   "cont"
-          rule          "cont"         "/^\s+/"  "cont"
+          rule          "start_state"  "/^(\e\[[\d;]*m)*(trce|dbug|info|warn|fail|crit)(\e\[[\d;]*m)*: /"   "cont"
+          rule          "cont"         "/^(?!(\e\[[\d;]*m)*(trce|dbug|info|warn|fail|crit)(\e\[[\d;]*m)*: )/"  "cont"
 
     # OUTPUT : envoi à Elasticsearch (même namespace), un index par jour (dotnetgigs-AAAA.MM.JJ).
     # Retry_Limit no_limits : tout est installé en même temps, Elasticsearch démarre après

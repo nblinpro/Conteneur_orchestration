@@ -10,16 +10,52 @@ helm/
 ```
 
 Deux charts séparés : l'application d'un côté, les outils du cluster de l'autre. Chacun a son propre `values.yaml`,
-qui réunit tous ses réglages (dont les ressources CPU / mémoire de chaque composant).
+qui réunit tous ses réglages (dont les ressources CPU / mémoire de chaque composant), et son propre README :
+[dotnetgigs/](dotnetgigs/README.md) et [observabilite/](observabilite/README.md).
 
-| Fichier / dossier | Installé par (README principal, section 7) |
-|---|---|
-| `00-namespace.yml` | étape 1 : `kubectl apply -f helm/00-namespace.yml` |
-| `dotnetgigs/` + `secrets.enc.yaml` | étape 4 : `sops exec-file helm/secrets.enc.yaml 'helm upgrade --install dotnetgigs helm/dotnetgigs -n dotnetgigs -f {}'` |
-| `observabilite/` | étape 5 : `helm upgrade --install observabilite helm/observabilite -n observabilite` |
+## Quand chaque élément est installé (README principal, section 7)
+
+| Fichier / dossier | Étape | Commande |
+|---|---|---|
+| `00-namespace.yml` | 1 | `kubectl apply -f helm/00-namespace.yml` |
+| `dotnetgigs/` + `secrets.enc.yaml` | 4 | `sops exec-file helm/secrets.enc.yaml 'helm upgrade --install dotnetgigs helm/dotnetgigs -n dotnetgigs -f {}'` |
+| `observabilite/` | 5 | `helm dependency build helm/observabilite` puis `helm upgrade --install observabilite helm/observabilite -n observabilite` |
+
+## Les fichiers
+
+### `00-namespace.yml`
+
+Trois objets `Namespace`, séparés par `---` : `dotnetgigs` (application), `observabilite` (surveillance et logs)
+et `traefik` (contrôleur d'ingress). Chacun porte deux labels : `app` (son nom) et `role` (`application`,
+`surveillance-logs`, `ingress`).
 
 Pourquoi les namespaces ne sont pas dans les charts : les Secrets créés à la main (Docker Hub, certificat HTTPS) doivent
 être rangés dans `dotnetgigs` avant `helm install`, et Helm refuse de créer un objet qui existe déjà sans lui appartenir.
-Les 3 namespaces sont donc tous créés de la même façon par ce fichier, et aucune commande `helm` n'en crée (pas de `--create-namespace`).
+Les 3 namespaces sont donc tous créés de la même façon par ce fichier, et aucune commande `helm` n'en crée
+(pas de `--create-namespace`). Chaque namespace se supprime d'un coup sans toucher aux autres.
 
-Le contrôleur d'ingress Traefik n'est pas ici : le sujet interdit de le mettre dans le chart (voir [../traefik/](../traefik/)).
+### `secrets.enc.yaml`
+
+```yaml
+sqlPassword: ENC[AES256_GCM,data:...,iv:...,tag:...,type:str]
+sops:
+    age: [...]          # clé publique utilisée + clé de chiffrement, elle-même chiffrée
+    lastmodified: ...
+    mac: ...            # empreinte : SOPS refuse de déchiffrer un fichier modifié à la main
+    version: ...
+```
+
+Le nom de la clé (`sqlPassword`) reste lisible, la valeur est chiffrée en AES-256. Le bloc `sops:` est ajouté
+automatiquement. Seul le détenteur de la clé privée age (`~/.config/sops/age/keys.txt`, hors du dépôt) peut le lire.
+Au déploiement, `sops exec-file` le déchiffre dans un fichier temporaire, le passe à Helm à la place de `{}`, puis l'efface.
+Modifier le mot de passe : `sops edit helm/secrets.enc.yaml` (README principal, section 6).
+
+### `secrets.example.yaml`
+
+```yaml
+sqlPassword: <mot de passe SQL Server>
+```
+
+Ce que contient `secrets.enc.yaml` une fois déchiffré : la seule valeur que le chart `dotnetgigs` attend en plus de son `values.yaml`.
+
+Le contrôleur d'ingress Traefik n'a pas de chart ici : le sujet interdit de le mettre dans le chart (voir [../traefik/](../traefik/README.md)).

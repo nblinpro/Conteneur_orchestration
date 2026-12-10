@@ -4,11 +4,15 @@
 docs/
 ├── architecture.png   schéma d'architecture (image affichée dans le README principal)
 ├── architecture.svg   source du schéma, modifiable dans un éditeur de texte ou Inkscape
-└── SOURCES.md         sources et documentation officielle utilisées, par thème
+├── SOURCES.md         sources et documentation officielle utilisées, par thème
+└── soutenance.pptx    diapo de la soutenance (importable dans Google Slides)
 ```
 
-Le schéma montre les microservices et leurs dépendances, les Services Kubernetes, l'Ingress, la base de données,
-le bus de messages, les namespaces et les flux réseau (externe en HTTPS, interne autorisé), comme le demande le sujet.
+| Fichier | Contenu |
+|---|---|
+| `architecture.png` / `.svg` | Le schéma demandé par le sujet : les microservices et leurs dépendances, les Services Kubernetes, l'Ingress, la base de données, le bus de messages, les namespaces (`dotnetgigs`, `observabilite`, `traefik`) et les flux réseau (externe en HTTPS, interne autorisé par les NetworkPolicies). Le SVG est la source (format texte), le PNG sa version image. |
+| `SOURCES.md` | Les liens vers la documentation officielle utilisée pour chaque partie (Kubernetes, Helm, Traefik, Prometheus, Fluent Bit, Elastic, SOPS, age), classés par thème. |
+| `soutenance.pptx` | Le diapo de la soutenance : sujet, structure du dépôt, Helm, performance, sécurité (avec les preuves NetworkPolicy et RBAC), surveillance, logs, démo, difficultés. Les notes de l'orateur sont sous chaque slide. Pour Google Slides : Drive -> Nouveau -> Importer un fichier, puis « Ouvrir avec Google Slides ». |
 
 Regénérer le PNG après une modification du SVG (avec Docker, sans rien installer) :
 

@@ -13,7 +13,9 @@ appscore/
 ├── Foundation/
 │   ├── Events/                événements échangés par RabbitMQ (ApplicantAppliedEvent)
 │   └── Http/                  code HTTP partagé, utilisé par Web
-├── Database/                  image SQL Server : Dockerfile + scripts de création des bases
+├── Database/                  image SQL Server :
+│                                Dockerfile, SqlCmdScript.sql (crée les bases et leurs données),
+│                                entrypoint.sh + SqlCmdStartup.sh (lancent le script au démarrage)
 ├── docker-compose.yml         version Docker Compose d'origine (référence pour les liens et variables)
 └── dotnetgigs.sln             solution .NET regroupant tous les projets
 ```
@@ -25,6 +27,12 @@ appscore/
 | `nicoter04/dotnetgigs_bd:applicants-api` | `Services/Applicants.Api/Dockerfile` | `appscore/` |
 | `nicoter04/dotnetgigs_bd:identity-api` | `Services/Identity.Api/Dockerfile` | `appscore/` |
 | `nicoter04/dotnetgigs_bd:sql-data` | `Database/Dockerfile` | `appscore/Database/` |
+
+Redis (`user-data`) et RabbitMQ (`rabbitmq`) n'ont pas de code ici : ils utilisent les images publiques officielles
+`redis:7-alpine` et `rabbitmq:3-management`, sans build.
+
+Le `docker-compose.yml` a servi de référence pour écrire les manifestes Kubernetes : noms des services, ports,
+variables d'environnement et dépendances (voir `helm/dotnetgigs/templates/`).
 
 À savoir : le mot de passe SQL `Pass@word` est écrit en dur dans `Database/Dockerfile` et `Database/SqlCmdStartup.sh`
 (voir « Mots de passe et chiffrement » dans le README principal).

@@ -35,6 +35,7 @@ projet_k8s/
 │   ├── secrets.example.yaml        exemple du contenu une fois déchiffré
 │   ├── observabilite/              chart Helm de la surveillance et des logs (installé à part)
 │   │   ├── Chart.yaml              dépendances : charts officiels prometheus et fluent-bit
+│   │   ├── Chart.lock              versions exactes des dépendances (créé par helm dependency build)
 │   │   ├── values.yaml             TOUS les réglages et ressources : Prometheus, Elasticsearch, Kibana, Fluent Bit
 │   │   ├── templates/
 │   │   │   ├── 01-elasticsearch.yml    stockage des logs (PVC + Deployment + Service)
@@ -59,13 +60,19 @@ projet_k8s/
 │           └── 13-rbac.yml             compte à droits limités pour jobs-api
 ├── traefik/traefik-values.yaml     réglages du contrôleur d'ingress Traefik (installé hors du chart)
 ├── scripts/load-generator.yml      pod qui génère de la charge (démo de l'HPA)
-├── docs/architecture.png           schéma d'architecture (source : architecture.svg)
-├── docs/SOURCES.md                 sources et documentation officielle utilisées
+├── docs/
+│   ├── architecture.png            schéma d'architecture (source modifiable : architecture.svg)
+│   ├── SOURCES.md                  sources et documentation officielle utilisées
+│   └── soutenance.pptx             diapo de la soutenance
 ├── .sops.yaml                      configuration de SOPS (clé publique de chiffrement)
 ├── age-keys.example.txt            exemple du format de la clé privée age (fausse clé)
 ├── AUTHORS.TXT                     membres du groupe et responsabilités
+├── README.md                       ce fichier
 └── projet.md                       sujet
 ```
+
+Non versionnés (`.gitignore`) : `certs/` (certificat et sa clé privée, créés à l'étape 3) et `helm/observabilite/charts/`
+(charts officiels téléchargés par `helm dependency build`).
 
 Chaque dossier (`appscore/`, `helm/`, `helm/dotnetgigs/`, `helm/observabilite/`, `traefik/`, `scripts/`, `docs/`)
 contient un petit `README.md` qui détaille sa structure.
@@ -190,27 +197,38 @@ sops decrypt helm/secrets.enc.yaml      # => sqlPassword: Pass@word
 
 ## 7. Déployer sur un cluster vierge
 
-### Étape 1 : cluster + namespaces + contrôleur Traefik
+Toutes les commandes se lancent depuis le dossier `projet_k8s/`.
+
+### Étape 0 : préparer le cluster (une seule fois)
 
 ```bash
 minikube start --cpus=4 --memory=11g --disk-size=40g
 minikube addons enable metrics-server
-kubectl apply -f helm/00-namespace.yml
 helm repo add traefik https://traefik.github.io/charts
 helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
 helm repo add fluent https://fluent.github.io/helm-charts
 helm repo update
+```
+
+`minikube start` crée le cluster (4 CPU, 11 Go de RAM, 40 Go de disque). metrics-server mesure le CPU des pods (utilisé par l'HPA
+et `kubectl top`). Les `helm repo add` enregistrent les dépôts des charts officiels (Traefik, Prometheus, Fluent Bit).
+Sur un cluster qui tourne déjà, cette étape est inutile.
+
+### Étape 1 : namespaces + Traefik
+
+```bash
+kubectl apply -f helm/00-namespace.yml
 helm upgrade --install traefik traefik/traefik --version 42.4.1 -n traefik -f traefik/traefik-values.yaml
 kubectl rollout status deploy/traefik -n traefik --timeout=180s
 ```
 
-metrics-server mesure le CPU des pods (utilisé par l'HPA).
 `helm/00-namespace.yml` crée les 3 namespaces du projet, de la même façon et avec leurs labels : `dotnetgigs` (application),
 `observabilite` (surveillance et logs) et `traefik` (contrôleur d'ingress). Ils sont créés avant les charts, car les Secrets
 des étapes 2 et 3 doivent être rangés dans `dotnetgigs` avant l'installation ; aucune commande `helm` ne crée de namespace.
 Traefik est le contrôleur d'ingress : il est installé à part, hors du chart de l'application (exigence du sujet).
+`kubectl rollout status` attend que le pod Traefik soit prêt.
 
-### Étape 2 : accès au repo privé
+### Étape 2 : accès au dépôt privé
 
 ```bash
 kubectl create secret generic dockerhub-secret -n dotnetgigs --from-file=.dockerconfigjson=$HOME/.docker/config.json --type=kubernetes.io/dockerconfigjson
@@ -226,14 +244,22 @@ openssl req -x509 -nodes -newkey rsa:2048 -days 365 -keyout certs/tls.key -out c
 kubectl create secret tls dotnetgigs-tls -n dotnetgigs --cert=certs/tls.crt --key=certs/tls.key
 ```
 
-La première commande crée la clé privée (`tls.key`) et le certificat (`tls.crt`) ; la seconde les range dans le Secret `dotnetgigs-tls` utilisé par l'Ingress.
+`openssl` crée la clé privée (`tls.key`) et le certificat (`tls.crt`), valable 365 jours pour `dotnetgigs.local` ;
+`kubectl create secret tls` les range dans le Secret `dotnetgigs-tls` utilisé par l'Ingress.
 Le dossier `certs/` n'est pas envoyé sur Git (il contient la clé privée).
+
+**Si `certs/` existe déjà** (relance de la stack en gardant le même certificat) : ne pas lancer `mkdir` ni `openssl`,
+seulement la dernière commande :
+
+```bash
+kubectl create secret tls dotnetgigs-tls -n dotnetgigs --cert=certs/tls.crt --key=certs/tls.key
+```
 
 ### Étape 4 : l'application (chart Helm)
 
 ```bash
 sops exec-file helm/secrets.enc.yaml 'helm upgrade --install dotnetgigs helm/dotnetgigs -n dotnetgigs -f {}'
-kubectl get pods -n dotnetgigs -w
+kubectl get pods -n dotnetgigs -w        # attendre 11 pods en 1/1 Running, puis Ctrl+C
 ```
 
 `sops exec-file` déchiffre `helm/secrets.enc.yaml` dans un fichier temporaire, remplace `{}` par son chemin, lance `helm`, puis efface le fichier.
@@ -264,37 +290,38 @@ curl -X POST "http://localhost:5601/api/saved_objects/_import?overwrite=true" -H
 kill %1
 ```
 
+Le port-forward est lancé en arrière-plan (`&`), `sleep 3` lui laisse le temps de s'ouvrir, `curl` envoie le fichier
+à l'API d'import de Kibana, puis `kill %1` arrête le port-forward.
 La réponse doit contenir `"successCount":5,"success":true`.
+Si le port 5601 est déjà pris par un autre port-forward (`address already in use`), l'import passe quand même par celui-ci ;
+vérifier ensuite avec `jobs` qu'il reste un port-forward vers Kibana pour l'étape suivante.
 
 ## 8. Accéder aux applications
 
 minikube tourne dans Docker sur la VM : son adresse (`192.168.49.2`) n'est joignable que depuis la VM.
 On ouvre donc un port-forward par outil (un terminal chacun), qui écoute sur toutes les adresses de la VM.
 
-**Site : ports web 80 et 443.** Linux réserve les ports inférieurs à 1024 à root : on autorise une fois
-l'utilisateur normal à les ouvrir, puis on transfère les vrais ports web vers Traefik. Ainsi, l'adresse n'a pas
-besoin de `:8443` et `http://` est redirigé vers `https://` par Traefik.
+**Une seule fois sur la VM : autoriser les ports web 80 et 443.** Linux réserve les ports inférieurs à 1024 à root.
+Ce réglage autorise l'utilisateur normal à les ouvrir ; il est permanent (il reste après un redémarrage) :
 
 ```bash
-# 1. arrêter l'ancien port-forward de Traefik (s'il tourne encore, par exemple sur 8443)
-pkill -f "svc/traefik"
-
-# 2. autoriser un utilisateur normal à ouvrir les ports à partir de 80 (permanent, même après redémarrage)
 echo 'net.ipv4.ip_unprivileged_port_start=80' | sudo tee /etc/sysctl.d/99-ports-web.conf
 sudo sysctl --system
-
-# 3. relancer le port-forward sur les vrais ports web
-kubectl port-forward --address 0.0.0.0 -n traefik svc/traefik 80:80 443:443
 ```
 
 Si le pare-feu `ufw` est actif sur la VM et que la page ne charge pas depuis le PC : `sudo ufw allow 80,443/tcp`.
 
-**Prometheus et Kibana :**
+**À chaque lancement : un terminal par commande.**
 
 ```bash
+kubectl port-forward --address 0.0.0.0 -n traefik svc/traefik 80:80 443:443
 kubectl port-forward --address 0.0.0.0 -n observabilite svc/prometheus-server 9090:80
 kubectl port-forward --address 0.0.0.0 -n observabilite svc/kibana 5601:5601
 ```
+
+`--address 0.0.0.0` : le port-forward écoute sur toutes les adresses de la VM, donc il est joignable depuis le PC.
+Le site passe par les vrais ports web : pas de numéro de port dans l'adresse, et `http://` est redirigé vers `https://` par Traefik.
+Pour arrêter un ancien port-forward encore ouvert (par exemple sur 8443) : `pkill -f "svc/traefik"`.
 
 | Outil | Adresse depuis le PC |
 |---|---|
@@ -350,11 +377,11 @@ kubectl exec -n observabilite deploy/elasticsearch -c elasticsearch -- curl -s '
 ```bash
 pkill -f port-forward          # arrête les port-forward encore ouverts
 minikube delete                # supprime tout le cluster : application, Traefik, Prometheus, EFK, volumes
-rm -rf certs                   # supprime l'ancien certificat
+rm -rf certs                   # facultatif : seulement pour regénérer le certificat (sinon le garder, étape 3)
 ```
 
 Restent en place : les images sur Docker Hub, le `docker login`, la clé age et les fichiers du projet.
-Pour relancer : refaire la section 7 dans l'ordre (étapes 1 à 5), puis la section 8.
+Pour relancer : refaire la section 7 dans l'ordre (étapes 0 à 5), puis la section 8.
 
 ### Supprimer et relancer seulement l'application (sans recréer le cluster)
 
@@ -369,16 +396,54 @@ Pour relancer : recréer le namespace (`kubectl apply -f helm/00-namespace.yml`)
 
 ### Supprimer toute la stack sans supprimer le cluster
 
+Le cluster, metrics-server, le certificat (`certs/`), la clé age et le `docker login` restent en place.
+Les données SQL et les logs sont effacés (leurs disques sont supprimés avec les namespaces).
+
 ```bash
 pkill -f port-forward
 helm uninstall dotnetgigs -n dotnetgigs
 helm uninstall observabilite -n observabilite
 helm uninstall traefik -n traefik
 kubectl delete namespace dotnetgigs observabilite traefik
-rm -rf certs
 ```
 
-Pour relancer : refaire la section 7 à partir de l'étape 1 (le `minikube start` répond simplement que le cluster tourne déjà).
+Pour relancer avec Helm, de zéro, en gardant le même certificat (section 7 sans l'étape 0 ni `openssl`) :
+
+```bash
+# Étape 1 : namespaces + Traefik
+kubectl apply -f helm/00-namespace.yml
+helm upgrade --install traefik traefik/traefik --version 42.4.1 -n traefik -f traefik/traefik-values.yaml
+kubectl rollout status deploy/traefik -n traefik --timeout=180s
+
+# Étape 2 : accès au dépôt privé
+kubectl create secret generic dockerhub-secret -n dotnetgigs --from-file=.dockerconfigjson=$HOME/.docker/config.json --type=kubernetes.io/dockerconfigjson
+
+# Étape 3 : certificat (déjà dans certs/, on le range seulement dans le Secret)
+kubectl create secret tls dotnetgigs-tls -n dotnetgigs --cert=certs/tls.crt --key=certs/tls.key
+
+# Étape 4 : l'application
+sops exec-file helm/secrets.enc.yaml 'helm upgrade --install dotnetgigs helm/dotnetgigs -n dotnetgigs -f {}'
+kubectl get pods -n dotnetgigs -w        # attendre 11 pods en 1/1 Running, puis Ctrl+C
+
+# Étape 5 : surveillance et logs
+helm dependency build helm/observabilite
+helm upgrade --install observabilite helm/observabilite -n observabilite
+kubectl wait --for=condition=Ready pod --all -n observabilite --timeout=400s
+
+# Import Kibana
+kubectl port-forward -n observabilite svc/kibana 5601:5601 &
+sleep 3
+curl -X POST "http://localhost:5601/api/saved_objects/_import?overwrite=true" -H "kbn-xsrf: true" --form file=@helm/observabilite/kibana-objects.ndjson
+kill %1
+```
+
+Puis les accès (section 8), un terminal par commande ; le réglage `sysctl` est déjà fait et reste après un redémarrage :
+
+```bash
+kubectl port-forward --address 0.0.0.0 -n traefik svc/traefik 80:80 443:443
+kubectl port-forward --address 0.0.0.0 -n observabilite svc/prometheus-server 9090:80
+kubectl port-forward --address 0.0.0.0 -n observabilite svc/kibana 5601:5601
+```
 
 ## 11. Démonstrations
 

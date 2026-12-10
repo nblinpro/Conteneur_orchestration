@@ -54,7 +54,7 @@ est transmis tel quel aux charts officiels.
 | `elasticsearch` | `image` 8.15.3, `storage: 5Gi` (disque des logs), `javaOpts: -Xms512m -Xmx512m` (mémoire Java), `resources` |
 | `kibana` | `image` 8.15.3 (même version qu'Elasticsearch, obligatoire), `resources` |
 | `prometheus` | `server.fullnameOverride: prometheus-server` (nom du Service), `retention: 2d`, disque de 2Gi, ressources du serveur, de son conteneur `configmapReload`, de kube-state-metrics et de node-exporter ; `alertmanager` et `pushgateway` désactivés (inutiles ici) |
-| `grafana` | `fullnameOverride: grafana`, `resources` (et celles du conteneur `downloadDashboards`), `persistence` désactivée ; `datasources` : Prometheus (`http://prometheus-server`) branché automatiquement ; `datasources.uid: prometheus` (identifiant fixe utilisé par notre dashboard) ; deux fournisseurs de dashboards : `dotnetgigs` (notre dashboard, monté depuis la ConfigMap, page d'accueil via `grafana.ini`) et `default` (n° 315 et n° 1860 de grafana.com, téléchargés au démarrage) ; pas de mot de passe dans le fichier (généré par le chart dans le Secret `grafana`) |
+| `grafana` | `fullnameOverride: grafana`, `resources`, `persistence` désactivée ; `datasources` : Prometheus (`http://prometheus-server`) branché automatiquement ; `datasources.uid: prometheus` (identifiant fixe utilisé par notre dashboard) ; un seul dashboard, le nôtre : fournisseur `dotnetgigs`, monté depuis la ConfigMap (`dashboardsConfigMaps`), page d'accueil via `grafana.ini` ; pas de mot de passe dans le fichier (généré par le chart dans le Secret `grafana`) |
 | `fluent-bit` | `fullnameOverride`, `resources`, `testFramework` désactivé, et la configuration ci-dessous |
 
 ### Le chemin d'un log dans Fluent Bit (`fluent-bit.config`)

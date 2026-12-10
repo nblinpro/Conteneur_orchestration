@@ -389,8 +389,7 @@ kubectl exec -n observabilite deploy/elasticsearch -c elasticsearch -- curl -s '
 
 Pendant les démonstrations : la courbe de `sql-data` tombe à 0 quand on arrête SQL Server (section 11),
 et les réplicas de web passent de 2 à 3 avec le load-generator.
-Deux dashboards publics de grafana.com sont aussi chargés (menu Dashboards) : « Kubernetes cluster monitoring »
-et « Node Exporter Full » (le nœud en détail) ; quelques-uns de leurs panneaux peuvent rester vides.
+C'est le seul dashboard de Grafana : il est créé par le chart à chaque démarrage (Dashboards -> dossier « dotnetgigs »).
 
 **Kibana** :
 - Dashboards → « Service jobs-api » : les logs de jobs-api dans le temps, par niveau.

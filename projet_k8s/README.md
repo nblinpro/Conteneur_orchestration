@@ -169,6 +169,7 @@ Créer (ou recréer) la clé age et le fichier chiffré :
 
 ```bash
 # 1. Supprimer l'ancienne clé et en créer une nouvelle
+cd ../
 rm ~/.config/sops/age/keys.txt
 age-keygen -o ~/.config/sops/age/keys.txt
 chmod 600 ~/.config/sops/age/keys.txt

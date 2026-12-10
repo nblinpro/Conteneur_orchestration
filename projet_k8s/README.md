@@ -266,17 +266,37 @@ La réponse doit contenir `"successCount":5,"success":true`.
 
 ## 8. Accéder aux applications
 
-minikube tourne dans une VM : on ouvre un port-forward par outil (un terminal chacun).
+minikube tourne dans Docker sur la VM : son adresse (`192.168.49.2`) n'est joignable que depuis la VM.
+On ouvre donc un port-forward par outil (un terminal chacun), qui écoute sur toutes les adresses de la VM.
+
+**Site : ports web 80 et 443.** Linux réserve les ports inférieurs à 1024 à root : on autorise une fois
+l'utilisateur normal à les ouvrir, puis on transfère les vrais ports web vers Traefik. Ainsi, l'adresse n'a pas
+besoin de `:8443` et `http://` est redirigé vers `https://` par Traefik.
 
 ```bash
-kubectl port-forward --address 0.0.0.0 -n traefik svc/traefik 8443:443
+# 1. arrêter l'ancien port-forward de Traefik (s'il tourne encore, par exemple sur 8443)
+pkill -f "svc/traefik"
+
+# 2. autoriser un utilisateur normal à ouvrir les ports à partir de 80 (permanent, même après redémarrage)
+echo 'net.ipv4.ip_unprivileged_port_start=80' | sudo tee /etc/sysctl.d/99-ports-web.conf
+sudo sysctl --system
+
+# 3. relancer le port-forward sur les vrais ports web
+kubectl port-forward --address 0.0.0.0 -n traefik svc/traefik 80:80 443:443
+```
+
+Si le pare-feu `ufw` est actif sur la VM et que la page ne charge pas depuis le PC : `sudo ufw allow 80,443/tcp`.
+
+**Prometheus et Kibana :**
+
+```bash
 kubectl port-forward --address 0.0.0.0 -n observabilite svc/prometheus-server 9090:80
 kubectl port-forward --address 0.0.0.0 -n observabilite svc/kibana 5601:5601
 ```
 
 | Outil | Adresse depuis le PC |
 |---|---|
-| Site (HTTPS) | `https://dotnetgigs.local:8443` |
+| Site (HTTPS) | `https://dotnetgigs.local` (`http://dotnetgigs.local` est redirigé vers HTTPS) |
 | Prometheus | `http://<IP de la VM>:9090` |
 | Kibana | `http://<IP de la VM>:5601` |
 
@@ -372,7 +392,8 @@ Après environ 1 minute, web passe de 2 à 3 pods. Il redescend à 2 environ 5 m
 
 **Redémarrage automatique** : `kubectl delete pod -n dotnetgigs -l app=jobs-api` → les pods sont recréés tout de suite.
 
-**HTTPS** : `http://dotnetgigs.local` est redirigé (301) vers `https://dotnetgigs.local`.
+**HTTPS** : `http://dotnetgigs.local` est redirigé (301) vers `https://dotnetgigs.local` (port-forward 80/443 de la section 8).
+Depuis le PC : `curl -I http://dotnetgigs.local` répond `301 Moved Permanently` avec `Location: https://dotnetgigs.local/`.
 
 **NetworkPolicy** : un pod de test ne peut pas joindre SQL Server (seules les API le peuvent) :
 

@@ -2,14 +2,15 @@
 # Il est installé à part de l'application (chart dotnetgigs), avant elle.
 #
 # Il contient :
-#   - 2 charts officiels en dépendances (téléchargés par "helm dependency build") :
+#   - 3 charts officiels en dépendances (téléchargés par "helm dependency build") :
 #       prometheus  : Prometheus + kube-state-metrics + node-exporter
 #       fluent-bit  : collecte des logs des conteneurs
+#       grafana     : tableaux de bord graphiques des métriques de Prometheus
 #   - 2 modèles à nous (templates/) : Elasticsearch et Kibana
 # Toutes leurs ressources (CPU, mémoire) sont réglées dans un seul fichier : values.yaml
 apiVersion: v2
 name: observabilite
-description: Surveillance (Prometheus) et logs (Elasticsearch, Fluent Bit, Kibana) du projet dotnetgigs
+description: Surveillance (Prometheus, Grafana) et logs (Elasticsearch, Fluent Bit, Kibana) du projet dotnetgigs
 type: application
 version: 1.0.0
 appVersion: "1.0"
@@ -21,3 +22,6 @@ dependencies:
   - name: fluent-bit
     version: 0.58.3
     repository: https://fluent.github.io/helm-charts
+  - name: grafana
+    version: 10.5.15
+    repository: https://grafana.github.io/helm-charts

@@ -1,0 +1,13 @@
+# Dashboard Grafana du projet, rangé dans une ConfigMap.
+# Le contenu vient du fichier dashboards/dotnetgigs.json (à côté de Chart.yaml) : .Files.Get le recopie ici.
+# Grafana monte cette ConfigMap dans /var/lib/grafana/dashboards/dotnetgigs (values.yaml, section grafana :
+# dashboardsConfigMaps + dashboardProviders) et l'affiche comme page d'accueil.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-dotnetgigs
+  labels:
+    app: grafana
+data:
+  dotnetgigs.json: |-
+{{ .Files.Get "dashboards/dotnetgigs.json" | indent 4 }}

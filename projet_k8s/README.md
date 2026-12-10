@@ -5,7 +5,7 @@ Groupe : Nicolas Blin, Nolan DERUELLE (voir [AUTHORS.TXT](AUTHORS.TXT)). Sujet :
 Déploiement sur Kubernetes (minikube) de l'application **dotnetgigs** fournie par l'enseignant :
 un site web, 3 API REST, une base SQL Server, un Redis et un RabbitMQ.
 L'application est installée avec un chart Helm, exposée en HTTPS par un Ingress (contrôleur Traefik),
-surveillée par Prometheus, et ses logs sont centralisés dans une pile EFK (Elasticsearch, Fluent Bit, Kibana).
+surveillée par Prometheus (avec des tableaux de bord Grafana), et ses logs sont centralisés dans une pile EFK (Elasticsearch, Fluent Bit, Kibana).
 
 ![Architecture](docs/architecture.png)
 
@@ -34,12 +34,14 @@ projet_k8s/
 │   ├── secrets.enc.yaml            mot de passe SQL, chiffré avec SOPS (section 6)
 │   ├── secrets.example.yaml        exemple du contenu une fois déchiffré
 │   ├── observabilite/              chart Helm de la surveillance et des logs (installé à part)
-│   │   ├── Chart.yaml              dépendances : charts officiels prometheus et fluent-bit
+│   │   ├── Chart.yaml              dépendances : charts officiels prometheus, grafana et fluent-bit
 │   │   ├── Chart.lock              versions exactes des dépendances (créé par helm dependency build)
-│   │   ├── values.yaml             TOUS les réglages et ressources : Prometheus, Elasticsearch, Kibana, Fluent Bit
+│   │   ├── values.yaml             TOUS les réglages et ressources : Prometheus, Grafana, Elasticsearch, Kibana, Fluent Bit
 │   │   ├── templates/
 │   │   │   ├── 01-elasticsearch.yml    stockage des logs (PVC + Deployment + Service)
-│   │   │   └── 02-kibana.yml           interface de recherche et dashboards
+│   │   │   ├── 02-kibana.yml           interface de recherche et dashboards
+│   │   │   └── 03-grafana-dashboard.yml  ConfigMap de notre dashboard Grafana
+│   │   ├── dashboards/dotnetgigs.json  notre dashboard Grafana (page d'accueil de Grafana)
 │   │   └── kibana-objects.ndjson   dashboard + recherche d'erreurs à importer dans Kibana
 │   └── dotnetgigs/                 chart Helm de l'application
 │       ├── Chart.yaml              nom et version du chart
@@ -93,7 +95,7 @@ Les noms `jobs.api`, `user.data`... du docker-compose deviennent `jobs-api`, `us
 le point est interdit dans un nom de Service Kubernetes. Les adresses des API dans le code de web sont donc
 remplacées par des variables d'environnement (`ApiSettings__JobsApiUrl=http://jobs-api`...).
 
-Namespaces (tous créés par `helm/00-namespace.yml`) : `dotnetgigs` (application), `traefik` (contrôleur d'ingress), `observabilite` (Prometheus et EFK).
+Namespaces (tous créés par `helm/00-namespace.yml`) : `dotnetgigs` (application), `traefik` (contrôleur d'ingress), `observabilite` (Prometheus, Grafana et EFK).
 
 ## 3. Où est traitée chaque partie du sujet
 
@@ -107,7 +109,7 @@ Namespaces (tous créés par `helm/00-namespace.yml`) : `dotnetgigs` (applicatio
 | Affinités | `affinity:` dans `06` à `09` | web → API ; jobs-api / applicants-api → sql-data ; identity-api → user-data |
 | Scalabilité | `templates/10-hpa.yml` | web passe de 2 à 3 pods quand le CPU monte |
 | Sondes | `readinessProbe` / `livenessProbe` | dans chaque Deployment |
-| Métriques | `helm/observabilite/` (section `prometheus`) | Prometheus + kube-state-metrics + node-exporter + metrics-server |
+| Métriques | `helm/observabilite/` (section `prometheus`) | Prometheus + kube-state-metrics + node-exporter + metrics-server ; tableaux de bord Grafana (section `grafana`, bonus) |
 | HTTPS | `templates/12-ingress.yml` + `traefik/traefik-values.yaml` | contrôleur Traefik, certificat auto-signé, HTTP redirigé vers HTTPS |
 | ServiceAccount + RBAC | `templates/13-rbac.yml` | jobs-api ne peut que lire les ConfigMaps |
 | NetworkPolicy | `templates/11-networkpolicies.yml` | seules les API parlent à SQL ; seul web parle à identity-api |
@@ -207,11 +209,12 @@ minikube addons enable metrics-server
 helm repo add traefik https://traefik.github.io/charts
 helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
 helm repo add fluent https://fluent.github.io/helm-charts
+helm repo add grafana https://grafana.github.io/helm-charts
 helm repo update
 ```
 
 `minikube start` crée le cluster (4 CPU, 11 Go de RAM, 40 Go de disque). metrics-server mesure le CPU des pods (utilisé par l'HPA
-et `kubectl top`). Les `helm repo add` enregistrent les dépôts des charts officiels (Traefik, Prometheus, Fluent Bit).
+et `kubectl top`). Les `helm repo add` enregistrent les dépôts des charts officiels (Traefik, Prometheus, Fluent Bit, Grafana).
 Sur un cluster qui tourne déjà, cette étape est inutile.
 
 ### Étape 1 : namespaces + Traefik
@@ -277,8 +280,9 @@ helm upgrade --install observabilite helm/observabilite -n observabilite
 kubectl wait --for=condition=Ready pod --all -n observabilite --timeout=400s
 ```
 
-`helm dependency build` télécharge les 2 charts officiels déclarés dans `helm/observabilite/Chart.yaml` (prometheus et fluent-bit).
-Une seule commande installe ensuite Prometheus (+ kube-state-metrics et node-exporter), Elasticsearch, Kibana et Fluent Bit.
+`helm dependency build` télécharge les 3 charts officiels déclarés dans `helm/observabilite/Chart.yaml` (prometheus, fluent-bit et grafana),
+aux versions exactes de `Chart.lock`. Une seule commande installe ensuite Prometheus (+ kube-state-metrics et node-exporter), Grafana,
+Elasticsearch, Kibana et Fluent Bit.
 Leurs réglages et ressources sont tous dans `helm/observabilite/values.yaml`.
 
 Puis l'import du dashboard Kibana :
@@ -317,6 +321,7 @@ Si le pare-feu `ufw` est actif sur la VM et que la page ne charge pas depuis le 
 kubectl port-forward --address 0.0.0.0 -n traefik svc/traefik 80:80 443:443
 kubectl port-forward --address 0.0.0.0 -n observabilite svc/prometheus-server 9090:80
 kubectl port-forward --address 0.0.0.0 -n observabilite svc/kibana 5601:5601
+kubectl port-forward --address 0.0.0.0 -n observabilite svc/grafana 3000:80
 ```
 
 `--address 0.0.0.0` : le port-forward écoute sur toutes les adresses de la VM, donc il est joignable depuis le PC.
@@ -328,6 +333,7 @@ Pour arrêter un ancien port-forward encore ouvert (par exemple sur 8443) : `pki
 | Site (HTTPS) | `https://dotnetgigs.local` (`http://dotnetgigs.local` est redirigé vers HTTPS) |
 | Prometheus | `http://<IP de la VM>:9090` |
 | Kibana | `http://<IP de la VM>:5601` |
+| Grafana | `http://<IP de la VM>:3000` (utilisateur `admin`, mot de passe ci-dessous) |
 
 Dans notre environnement, l'IP de la VM est `192.168.80.136`. Pour le site, ajouter dans le fichier hosts du PC
 (`C:\Windows\System32\drivers\etc\hosts` sous Windows, `/etc/hosts` sous Linux) :
@@ -337,6 +343,12 @@ Dans notre environnement, l'IP de la VM est `192.168.80.136`. Pour le site, ajou
 ```
 
 Le certificat est auto-signé : le navigateur affiche une alerte, cliquer sur « Avancé » puis « Continuer ».
+
+Mot de passe de Grafana : il n'est écrit nulle part dans Git, le chart en génère un aléatoire dans le Secret `grafana` :
+
+```bash
+kubectl get secret -n observabilite grafana -o jsonpath="{.data.admin-password}" | base64 -d; echo
+```
 
 ## 9. Vérifier l'état du cluster
 
@@ -366,6 +378,20 @@ kubectl exec -n observabilite deploy/elasticsearch -c elasticsearch -- curl -s '
 | Plan de contrôle (requêtes à l'API Kubernetes) | `sum(rate(apiserver_request_total[2m]))` |
 | Réplicas de l'HPA | `kube_horizontalpodautoscaler_status_current_replicas{namespace="dotnetgigs"}` |
 
+**Grafana** : la page d'accueil est **notre dashboard « dotnetgigs : application et cluster »**
+(`helm/observabilite/dashboards/dotnetgigs.json`), qui se rafraîchit toutes les 10 secondes :
+
+| Partie | Panneaux |
+|---|---|
+| État de l'application | pods prêts (11 attendus), déploiements incomplets, pods web de l'HPA, redémarrages sur 1 h, cibles Prometheus en panne, mémoire libre du nœud ; pods disponibles par déploiement ; réplicas de web (actuels, souhaités, min, max) |
+| Ressources | CPU et mémoire par application ; mémoire utilisée / limite de chaque pod ; redémarrages par pod |
+| Cluster | CPU du nœud ; pods en marche par namespace ; requêtes à l'API Kubernetes (plan de contrôle) |
+
+Pendant les démonstrations : la courbe de `sql-data` tombe à 0 quand on arrête SQL Server (section 11),
+et les réplicas de web passent de 2 à 3 avec le load-generator.
+Deux dashboards publics de grafana.com sont aussi chargés (menu Dashboards) : « Kubernetes cluster monitoring »
+et « Node Exporter Full » (le nœud en détail) ; quelques-uns de leurs panneaux peuvent rester vides.
+
 **Kibana** :
 - Dashboards → « Service jobs-api » : les logs de jobs-api dans le temps, par niveau.
 - Discover → Open → « Erreurs des services (level ERROR) » : les erreurs de toutes les applications.
@@ -376,7 +402,7 @@ kubectl exec -n observabilite deploy/elasticsearch -c elasticsearch -- curl -s '
 
 ```bash
 pkill -f port-forward          # arrête les port-forward encore ouverts
-minikube delete                # supprime tout le cluster : application, Traefik, Prometheus, EFK, volumes
+minikube delete                # supprime tout le cluster : application, Traefik, Prometheus, Grafana, EFK, volumes
 rm -rf certs                   # facultatif : seulement pour regénérer le certificat (sinon le garder, étape 3)
 ```
 
@@ -385,7 +411,7 @@ Pour relancer : refaire la section 7 dans l'ordre (étapes 0 à 5), puis la sect
 
 ### Supprimer et relancer seulement l'application (sans recréer le cluster)
 
-Traefik, Prometheus et EFK restent en place ; les données SQL sont effacées (le disque est supprimé avec le namespace).
+Traefik, Prometheus, Grafana et EFK restent en place ; les données SQL sont effacées (le disque est supprimé avec le namespace).
 
 ```bash
 helm uninstall dotnetgigs -n dotnetgigs
@@ -443,6 +469,7 @@ Puis les accès (section 8), un terminal par commande ; le réglage `sysctl` est
 kubectl port-forward --address 0.0.0.0 -n traefik svc/traefik 80:80 443:443
 kubectl port-forward --address 0.0.0.0 -n observabilite svc/prometheus-server 9090:80
 kubectl port-forward --address 0.0.0.0 -n observabilite svc/kibana 5601:5601
+kubectl port-forward --address 0.0.0.0 -n observabilite svc/grafana 3000:80
 ```
 
 ## 11. Démonstrations
@@ -549,14 +576,18 @@ Elles se modifient sans toucher aux modèles, par exemple `--set resources.web.l
 
 ### Surveillance et logs : un chart « observabilite » séparé
 
-Prometheus, Elasticsearch, Kibana et Fluent Bit sont regroupés dans un chart parapluie (`helm/observabilite/`) :
-les charts officiels `prometheus` et `fluent-bit` y sont déclarés comme dépendances, Elasticsearch et Kibana sont
+Prometheus, Grafana, Elasticsearch, Kibana et Fluent Bit sont regroupés dans un chart parapluie (`helm/observabilite/`) :
+les charts officiels `prometheus`, `grafana` et `fluent-bit` y sont déclarés comme dépendances, Elasticsearch et Kibana sont
 des modèles à nous. Toutes leurs ressources sont donc réglées dans **un seul** `values.yaml`.
 
 Ce chart reste séparé de celui de l'application : la surveillance est un outil du cluster, installé à part
 (« Prometheus installé au préalable » dans le sujet). On peut réinstaller ou supprimer l'application sans toucher
 à la surveillance. Le sujet n'impose pas de ressources pour ces outils : nos valeurs respectent la règle générale
 (requests et limits sur chaque pod, y compris les petits conteneurs annexes).
+
+Grafana est un bonus (le sujet demande Prometheus) : Prometheus collecte et stocke les métriques, Grafana les affiche
+en tableaux de bord. Il est configuré entièrement dans `values.yaml` (source de données Prometheus et dashboards
+téléchargés au démarrage), sans disque ni mot de passe dans Git.
 
 Tout étant installé en même temps, Fluent Bit peut démarrer avant Elasticsearch : il réessaie alors sans limite
 (`Retry_Limit no_limits`) au lieu de perdre les premiers logs. Les sondes readiness d'Elasticsearch et de Kibana

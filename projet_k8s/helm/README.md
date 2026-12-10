@@ -6,7 +6,7 @@ helm/
 ├── secrets.enc.yaml       mot de passe SQL, chiffré avec SOPS (dans Git, mais illisible sans la clé age)
 ├── secrets.example.yaml   exemple du contenu de secrets.enc.yaml une fois déchiffré
 ├── dotnetgigs/            chart Helm de l'APPLICATION (web, 3 API, SQL Server, Redis, RabbitMQ)
-└── observabilite/         chart Helm de la SURVEILLANCE et des LOGS (Prometheus, Elasticsearch, Kibana, Fluent Bit)
+└── observabilite/         chart Helm de la SURVEILLANCE et des LOGS (Prometheus, Grafana, Elasticsearch, Kibana, Fluent Bit)
 ```
 
 Deux charts séparés : l'application d'un côté, les outils du cluster de l'autre. Chacun a son propre `values.yaml`,

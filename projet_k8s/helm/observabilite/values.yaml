@@ -5,7 +5,7 @@
 #
 # Une section par composant :
 #   elasticsearch, kibana  : lus par nos modèles (templates/)
-#   prometheus, fluent-bit : transmis aux charts officiels (dépendances, voir Chart.yaml)
+#   prometheus, grafana, fluent-bit : transmis aux charts officiels (dépendances, voir Chart.yaml)
 
 # -----------------------------------------------------------------------------
 # Elasticsearch : stockage des logs (templates/01-elasticsearch.yml)
@@ -62,12 +62,92 @@ prometheus:
     enabled: false
 
 # -----------------------------------------------------------------------------
+# Grafana (chart officiel grafana/grafana) : tableaux de bord graphiques.
+# Il lit les métriques de Prometheus (même namespace) ; rien n'est stocké dans Grafana :
+# la source de données et les dashboards sont créés à chaque démarrage à partir d'ici.
+# Mot de passe admin : non défini ici, le chart en génère un aléatoire dans le Secret "grafana"
+#   kubectl get secret -n observabilite grafana -o jsonpath="{.data.admin-password}" | base64 -d
+# Accès : kubectl port-forward --address 0.0.0.0 -n observabilite svc/grafana 3000:80
+# -----------------------------------------------------------------------------
+grafana:
+  fullnameOverride: grafana               # nom du Service et du Deployment : "grafana"
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits:   { cpu: 500m, memory: 256Mi }
+  persistence:
+    enabled: false                        # pas de disque : tout est recréé au démarrage
+  # Petit conteneur lancé avant Grafana, qui télécharge les dashboards de grafana.com
+  downloadDashboards:
+    resources:
+      requests: { cpu: 10m, memory: 32Mi }
+      limits:   { cpu: 100m, memory: 64Mi }
+  testFramework:
+    enabled: false                        # pod de test "helm test" inutile ici
+
+  # Source de données : le Service prometheus-server (port 80), branché automatiquement
+  datasources:
+    datasources.yaml:
+      apiVersion: 1
+      datasources:
+        - name: Prometheus
+          uid: prometheus                 # identifiant fixe, utilisé par notre dashboard
+          type: prometheus
+          url: http://prometheus-server
+          access: proxy
+          isDefault: true
+
+  # Où Grafana range les dashboards fournis par fichier
+  #   dotnetgigs : NOTRE dashboard (dashboards/dotnetgigs.json, ConfigMap templates/03-grafana-dashboard.yml)
+  #   default    : dashboards publics téléchargés de grafana.com (voir "dashboards" plus bas)
+  dashboardProviders:
+    dashboardproviders.yaml:
+      apiVersion: 1
+      providers:
+        - name: dotnetgigs
+          orgId: 1
+          folder: "dotnetgigs"
+          type: file
+          disableDeletion: true
+          options:
+            path: /var/lib/grafana/dashboards/dotnetgigs
+        - name: default
+          orgId: 1
+          folder: ""
+          type: file
+          disableDeletion: false
+          options:
+            path: /var/lib/grafana/dashboards/default
+
+  # ConfigMap de notre dashboard, montée dans le dossier du fournisseur "dotnetgigs"
+  dashboardsConfigMaps:
+    dotnetgigs: grafana-dashboard-dotnetgigs
+
+  # Notre dashboard s'affiche comme page d'accueil de Grafana
+  grafana.ini:
+    dashboards:
+      default_home_dashboard_path: /var/lib/grafana/dashboards/dotnetgigs/dotnetgigs.json
+
+  # Dashboards publics de grafana.com, téléchargés au démarrage (gnetId = numéro sur grafana.com)
+  dashboards:
+    default:
+      kubernetes-cluster:                 # cluster : pods, CPU et mémoire par pod et par nœud
+        gnetId: 315
+        revision: 3
+        datasource: Prometheus
+      node-exporter-full:                 # nœud en détail : CPU, RAM, disque, réseau (node-exporter)
+        gnetId: 1860
+        revision: 37
+        datasource: Prometheus
+
+# -----------------------------------------------------------------------------
 # Fluent Bit (chart officiel fluent/fluent-bit) : un pod par nœud qui lit les logs
 # des conteneurs et les envoie à Elasticsearch.
 # Chemin d'un log : INPUT (lecture) -> FILTER (nettoyage) -> OUTPUT (envoi)
 # -----------------------------------------------------------------------------
 fluent-bit:
   fullnameOverride: fluent-bit
+  testFramework:
+    enabled: false                        # pod de test "helm test" inutile ici (et sans limites)
   resources:
     requests: { cpu: 20m, memory: 64Mi }
     limits:   { cpu: 200m, memory: 128Mi }

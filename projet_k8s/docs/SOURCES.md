@@ -82,7 +82,7 @@ Deux types de sources ont servi :
 | Entrypoints et redirection HTTP → HTTPS | <https://doc.traefik.io/traefik/reference/install-configuration/entrypoints/> | `traefik/traefik-values.yaml` |
 | Chart Helm officiel de Traefik | <https://github.com/traefik/traefik-helm-chart> | README, étape 1 |
 
-## 6. Monitoring (Prometheus)
+## 6. Monitoring (Prometheus, Grafana)
 
 | Notion | Lien | Utilisé dans |
 |---|---|---|
@@ -90,6 +90,11 @@ Deux types de sources ont servi :
 | Requêtes PromQL | <https://prometheus.io/docs/prometheus/latest/querying/basics/> | README, section 9 |
 | kube-state-metrics (état du cluster) | <https://github.com/kubernetes/kube-state-metrics> | Prometheus |
 | node-exporter (ressources du nœud) | <https://github.com/prometheus/node_exporter> | Prometheus |
+| Chart Helm `grafana/grafana` | <https://github.com/grafana/helm-charts/tree/main/charts/grafana> | `helm/observabilite/values.yaml` (section `grafana`) |
+| Grafana : sources de données fournies par fichier (provisioning) | <https://grafana.com/docs/grafana/latest/administration/provisioning/> | `grafana.datasources`, `grafana.dashboardProviders` |
+| Grafana : modèle JSON d'un dashboard | <https://grafana.com/docs/grafana/latest/dashboards/build-dashboards/view-dashboard-json-model/> | `helm/observabilite/dashboards/dotnetgigs.json` |
+| Dashboard n° 315 « Kubernetes cluster monitoring » | <https://grafana.com/grafana/dashboards/315> | `grafana.dashboards` |
+| Dashboard n° 1860 « Node Exporter Full » | <https://grafana.com/grafana/dashboards/1860> | `grafana.dashboards` |
 | metrics-server (CPU pour l'HPA, `kubectl top`) | <https://github.com/kubernetes-sigs/metrics-server> | addon minikube |
 
 ## 7. Logs (EFK : Elasticsearch, Fluent Bit, Kibana)

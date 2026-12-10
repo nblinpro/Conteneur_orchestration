@@ -24,11 +24,11 @@ observabilite/
 | Elasticsearch | stocke les logs | `templates/01-elasticsearch.yml` |
 | Kibana | recherche et dashboards sur les logs | `templates/02-kibana.yml` |
 
-Installation (README principal, section 7, étape 5) :
+Installation (README principal, section 7, étape 5). Le namespace `observabilite` est créé à l'étape 1 par
+`helm/00-namespace.yml`, comme ceux de l'application et de Traefik :
 
 ```bash
 helm dependency build helm/observabilite
-kubectl create namespace observabilite
 helm upgrade --install observabilite helm/observabilite -n observabilite
 ```
 

@@ -1,15 +1,38 @@
-# Namespace du projet : un "dossier" dans le cluster où sont rangées toutes les ressources
-# de l'application. Permet aussi de tout supprimer d'un coup (kubectl delete namespace dotnetgigs).
+# Namespaces du projet : des "dossiers" dans le cluster où sont rangées les ressources.
+# Un namespace par rôle :
+#   dotnetgigs    : l'application (chart helm/dotnetgigs)
+#   observabilite : la surveillance et les logs (chart helm/observabilite)
+#   traefik       : le contrôleur d'ingress (chart officiel traefik/traefik)
+# Chacun se supprime d'un coup (kubectl delete namespace ...) sans toucher aux autres.
 #
-# Ce fichier est à côté du chart (et non dans templates/) car il doit exister AVANT
-# l'installation : les Secrets dockerhub-secret et dotnetgigs-tls, créés à la main,
-# y sont rangés avant "helm install". Si le chart le créait aussi, Helm refuserait
-# de s'installer (namespace déjà existant, qui ne lui appartient pas).
+# Ce fichier est en dehors des charts car les namespaces doivent exister AVANT les installations :
+#   - les Secrets dockerhub-secret et dotnetgigs-tls, créés à la main, sont rangés dans
+#     dotnetgigs avant "helm install" ;
+#   - Helm refuse de créer un objet qui existe déjà sans lui appartenir.
+# Les 3 namespaces sont donc créés ici, de la même façon, avec leurs labels ; aucune commande
+# helm ne crée de namespace (pas de --create-namespace).
 #
-# Utilisation (README, étape 2) : kubectl apply -f helm/00-namespace.yml
+# Utilisation (README, section 7, étape 1) : kubectl apply -f helm/00-namespace.yml
 apiVersion: v1
 kind: Namespace
 metadata:
   name: dotnetgigs
   labels:
     app: dotnetgigs
+    role: application
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observabilite
+  labels:
+    app: observabilite
+    role: surveillance-logs
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: traefik
+  labels:
+    app: traefik
+    role: ingress

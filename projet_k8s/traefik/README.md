@@ -11,7 +11,8 @@ Traefik est le programme qui reçoit les requêtes du navigateur et applique l'I
 Il est installé à part, avec son propre chart officiel (README principal, section 7, étape 1) :
 
 ```bash
-helm upgrade --install traefik traefik/traefik --version 42.4.1 -n traefik --create-namespace -f traefik/traefik-values.yaml
+kubectl apply -f helm/00-namespace.yml      # crée les namespaces du projet, dont traefik
+helm upgrade --install traefik traefik/traefik --version 42.4.1 -n traefik -f traefik/traefik-values.yaml
 ```
 
 Pourquoi pas dans le chart de l'application : le sujet l'interdit (« pas de contrôleur d'ingress »). Sur un vrai cluster,

@@ -30,7 +30,7 @@ surveillée par Prometheus, et ses logs sont centralisés dans une pile EFK (Ela
 projet_k8s/
 ├── appscore/                       code des applications + Dockerfile fournis par l'enseignant
 ├── helm/
-│   ├── 00-namespace.yml            namespace dotnetgigs (créé avant le chart, étape 2)
+│   ├── 00-namespace.yml            les 3 namespaces : dotnetgigs, observabilite, traefik (étape 1)
 │   ├── secrets.enc.yaml            mot de passe SQL, chiffré avec SOPS (section 6)
 │   ├── secrets.example.yaml        exemple du contenu une fois déchiffré
 │   ├── observabilite/              chart Helm de la surveillance et des logs (installé à part)
@@ -86,7 +86,7 @@ Les noms `jobs.api`, `user.data`... du docker-compose deviennent `jobs-api`, `us
 le point est interdit dans un nom de Service Kubernetes. Les adresses des API dans le code de web sont donc
 remplacées par des variables d'environnement (`ApiSettings__JobsApiUrl=http://jobs-api`...).
 
-Namespaces : `dotnetgigs` (application), `traefik` (contrôleur d'ingress), `observabilite` (Prometheus et EFK).
+Namespaces (tous créés par `helm/00-namespace.yml`) : `dotnetgigs` (application), `traefik` (contrôleur d'ingress), `observabilite` (Prometheus et EFK).
 
 ## 3. Où est traitée chaque partie du sujet
 
@@ -190,29 +190,32 @@ sops decrypt helm/secrets.enc.yaml      # => sqlPassword: Pass@word
 
 ## 7. Déployer sur un cluster vierge
 
-### Étape 1 : cluster + contrôleur Traefik
+### Étape 1 : cluster + namespaces + contrôleur Traefik
 
 ```bash
 minikube start --cpus=4 --memory=11g --disk-size=40g
 minikube addons enable metrics-server
+kubectl apply -f helm/00-namespace.yml
 helm repo add traefik https://traefik.github.io/charts
 helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
 helm repo add fluent https://fluent.github.io/helm-charts
 helm repo update
-helm upgrade --install traefik traefik/traefik --version 42.4.1 -n traefik --create-namespace -f traefik/traefik-values.yaml
+helm upgrade --install traefik traefik/traefik --version 42.4.1 -n traefik -f traefik/traefik-values.yaml
 kubectl rollout status deploy/traefik -n traefik --timeout=180s
 ```
 
-metrics-server mesure le CPU des pods (utilisé par l'HPA). Traefik est le contrôleur d'ingress : il est installé à part, hors du chart de l'application (exigence du sujet).
+metrics-server mesure le CPU des pods (utilisé par l'HPA).
+`helm/00-namespace.yml` crée les 3 namespaces du projet, de la même façon et avec leurs labels : `dotnetgigs` (application),
+`observabilite` (surveillance et logs) et `traefik` (contrôleur d'ingress). Ils sont créés avant les charts, car les Secrets
+des étapes 2 et 3 doivent être rangés dans `dotnetgigs` avant l'installation ; aucune commande `helm` ne crée de namespace.
+Traefik est le contrôleur d'ingress : il est installé à part, hors du chart de l'application (exigence du sujet).
 
-### Étape 2 : namespace + accès au repo privé
+### Étape 2 : accès au repo privé
 
 ```bash
-kubectl apply -f helm/00-namespace.yml
 kubectl create secret generic dockerhub-secret -n dotnetgigs --from-file=.dockerconfigjson=$HOME/.docker/config.json --type=kubernetes.io/dockerconfigjson
 ```
 
-Le namespace est créé avant le chart, car les 2 Secrets de cette étape et de la suivante doivent y être rangés avant l'installation.
 Le Secret `dockerhub-secret` reprend les identifiants enregistrés par `docker login` : il n'est pas dans le chart pour ne pas mettre de mot de passe dans Git.
 
 ### Étape 3 : certificat HTTPS auto-signé
@@ -244,7 +247,6 @@ Quelques redémarrages des API au début sont normaux : elles plantent tant que 
 
 ```bash
 helm dependency build helm/observabilite
-kubectl create namespace observabilite
 helm upgrade --install observabilite helm/observabilite -n observabilite
 kubectl wait --for=condition=Ready pod --all -n observabilite --timeout=400s
 ```
@@ -363,7 +365,7 @@ helm uninstall dotnetgigs -n dotnetgigs
 kubectl delete namespace dotnetgigs
 ```
 
-Pour relancer : refaire les étapes 2, 3 et 4 de la section 7.
+Pour relancer : recréer le namespace (`kubectl apply -f helm/00-namespace.yml`), puis refaire les étapes 2, 3 et 4 de la section 7.
 
 ### Supprimer toute la stack sans supprimer le cluster
 

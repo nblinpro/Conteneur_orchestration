@@ -397,6 +397,17 @@ C'est le seul dashboard de Grafana : il est créé par le chart à chaque démar
 
 ## 10. Supprimer et relancer la stack
 
+### Appliquer une modification (sans rien supprimer)
+
+Après une modification d'un chart (valeurs, modèles, dashboard...), relancer seulement le chart concerné.
+Helm ne recrée que ce qui a changé ; les données (SQL, logs) sont conservées.
+
+```bash
+sops exec-file helm/secrets.enc.yaml 'helm upgrade --install dotnetgigs helm/dotnetgigs -n dotnetgigs -f {}'   # l'application
+helm upgrade --install observabilite helm/observabilite -n observabilite                                        # surveillance et logs
+helm history dotnetgigs -n dotnetgigs                                                                            # révisions (retour arrière : helm rollback)
+```
+
 ### Tout supprimer et repartir d'un cluster vierge
 
 ```bash
@@ -419,7 +430,7 @@ kubectl delete namespace dotnetgigs
 
 Pour relancer : recréer le namespace (`kubectl apply -f helm/00-namespace.yml`), puis refaire les étapes 2, 3 et 4 de la section 7.
 
-### Supprimer toute la stack sans supprimer le cluster
+### Tout redéployer de zéro (supprimer toute la stack sans supprimer le cluster)
 
 Le cluster, metrics-server, le certificat (`certs/`), la clé age et le `docker login` restent en place.
 Les données SQL et les logs sont effacés (leurs disques sont supprimés avec les namespaces).
@@ -470,6 +481,21 @@ kubectl port-forward --address 0.0.0.0 -n observabilite svc/prometheus-server 90
 kubectl port-forward --address 0.0.0.0 -n observabilite svc/kibana 5601:5601
 kubectl port-forward --address 0.0.0.0 -n observabilite svc/grafana 3000:80
 ```
+
+Le mot de passe de Grafana change à chaque réinstallation :
+
+```bash
+kubectl get secret -n observabilite grafana -o jsonpath="{.data.admin-password}" | base64 -d; echo
+```
+
+| Outil | Adresse depuis le PC |
+|---|---|
+| Site | `https://dotnetgigs.local` |
+| Prometheus | `http://<IP de la VM>:9090` |
+| Kibana | `http://<IP de la VM>:5601` |
+| Grafana | `http://<IP de la VM>:3000` (utilisateur `admin`, s'ouvre sur le dashboard dotnetgigs) |
+
+Dans notre environnement, l'IP de la VM est `192.168.80.136`.
 
 ## 11. Démonstrations
 

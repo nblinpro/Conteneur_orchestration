@@ -18,6 +18,7 @@ qui réunit tous ses réglages (dont les ressources CPU / mémoire de chaque com
 | Fichier / dossier | Étape | Commande |
 |---|---|---|
 | `00-namespace.yml` | 1 | `kubectl apply -f helm/00-namespace.yml` |
+| Secrets des outils (`observabilite-tls`, `observabilite-auth`) | 3 | `kubectl create secret ...` (certificat des outils et mot de passe de Prometheus / Kibana) |
 | `dotnetgigs/` + `secrets.enc.yaml` | 4 | `sops exec-file helm/secrets.enc.yaml 'helm upgrade --install dotnetgigs helm/dotnetgigs -n dotnetgigs -f {}'` |
 | `observabilite/` | 5 | `helm dependency build helm/observabilite` puis `helm upgrade --install observabilite helm/observabilite -n observabilite` |
 

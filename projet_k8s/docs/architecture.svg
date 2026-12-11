@@ -33,9 +33,9 @@
 
   <rect class="box" x="20" y="720" width="160" height="92" style="fill:#f1f5f9"/>
   <text class="t" x="100" y="748">Administrateur</text>
-  <text class="s" x="100" y="766">port-forward vers</text>
-  <text class="s" x="100" y="782">Prometheus, Grafana</text>
-  <text class="s" x="100" y="798">et Kibana</text>
+  <text class="s" x="100" y="766">HTTPS via Traefik :</text>
+  <text class="s" x="100" y="782">grafana., prometheus.,</text>
+  <text class="s" x="100" y="798">kibana.dotnetgigs.local</text>
 
   <!-- Cluster -->
   <rect x="200" y="55" width="1185" height="940" rx="14" fill="#eef2ff" stroke="#4f46e5" stroke-width="2"/>
@@ -147,9 +147,10 @@
   <rect class="box" x="650" y="895" width="205" height="70"/>
   <text class="t" x="752" y="923">metrics-server</text>
   <text class="s" x="752" y="942">kube-system · HPA, kubectl top</text>
-  <text class="s" x="520" y="918">Grafana lit les métriques</text>
-  <text class="s" x="520" y="934">de Prometheus (dashboards</text>
-  <text class="s" x="520" y="950">cluster et nœud)</text>
+  <rect class="box" x="425" y="895" width="190" height="70" style="fill:#dcfce7;stroke:#15803d"/>
+  <text class="t" x="520" y="917">Ingress des outils</text>
+  <text class="s" x="520" y="935">Secret observabilite-tls</text>
+  <text class="s" x="520" y="951">+ mot de passe (basic auth)</text>
   <path class="obs" d="M650,740 L617,740"/>
   <path class="obs" d="M650,812 L619,774"/>
   <path class="obs" d="M520,777 L520,798"/>
@@ -179,16 +180,20 @@
   <path class="obs" d="M560,652 L560,701"/>
   <text class="lt" x="570" y="668" fill="#64748b">métriques</text>
   <text class="lt" x="992" y="668" fill="#64748b">logs</text>
-  <path class="obs" d="M180,760 L423,740"/>
-  <path class="obs" d="M180,785 L392,785 L392,987 L1340,987 L1340,797"/>
-  <path class="obs" d="M180,772 L423,830"/>
+  <!-- Accès admin : HTTPS par Traefik puis Ingress des outils -->
+  <path class="ext" d="M180,745 L212,745 L212,476 L262,476 L262,464"/>
+  <text class="lt" x="184" y="737" fill="#15803d">HTTPS</text>
+  <path class="ext" d="M345,462 L345,930 L421,930"/>
+  <path class="obs" d="M520,893 L520,872"/>
+  <path class="obs" d="M425,915 L413,915 L413,740 L422,740"/>
+  <path class="obs" d="M520,967 L520,987 L1340,987 L1340,797"/>
 
   <!-- Légende -->
   <rect x="215" y="120" width="183" height="150" rx="8" fill="#fff" stroke="#cbd5e1"/>
   <text class="ns" x="225" y="140">Légende</text>
   <path class="ext" d="M228,160 L268,160"/><text class="lt" x="275" y="164">flux externe HTTPS</text>
   <path class="l" d="M228,185 L268,185"/><text class="lt" x="275" y="189">flux interne autorisé</text>
-  <path class="obs" d="M228,210 L268,210"/><text class="lt" x="273" y="214">métriques / logs / admin</text>
+  <path class="obs" d="M228,210 L268,210"/><text class="lt" x="273" y="214">métriques / logs</text>
   <text class="lt" x="228" y="232">ns = namespace : les 3 ns</text>
   <text class="lt" x="228" y="247">sont créés par</text>
   <text class="lt" x="228" y="262">helm/00-namespace.yml</text>

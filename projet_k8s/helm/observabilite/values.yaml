@@ -4,8 +4,22 @@
 # chaque pod a des requests et des limits. Les valeurs sont choisies pour tenir dans la VM.
 #
 # Une section par composant :
+#   ingress                : accès HTTPS aux outils (templates/04-ingress.yml)
 #   elasticsearch, kibana  : lus par nos modèles (templates/)
 #   prometheus, grafana, fluent-bit : transmis aux charts officiels (dépendances, voir Chart.yaml)
+
+# -----------------------------------------------------------------------------
+# Accès aux outils depuis l'extérieur, en HTTPS, par Traefik (templates/04-ingress.yml)
+#   https://grafana.<domain>     : page de connexion de Grafana (utilisateur admin)
+#   https://prometheus.<domain>  : protégé par un mot de passe Traefik (basic auth)
+#   https://kibana.<domain>      : protégé par le même mot de passe
+# Les deux Secrets sont créés à la main, avant l'installation (README, étape 3) :
+# ils contiennent une clé privée et un mot de passe, qui ne vont pas dans Git.
+# -----------------------------------------------------------------------------
+ingress:
+  domain: dotnetgigs.local          # les 3 adresses sont des sous-domaines de celui-ci
+  tlsSecret: observabilite-tls      # certificat auto-signé pour les 3 noms
+  authSecret: observabilite-auth    # utilisateur + mot de passe de Prometheus et Kibana
 
 # -----------------------------------------------------------------------------
 # Elasticsearch : stockage des logs (templates/01-elasticsearch.yml)
@@ -111,6 +125,9 @@ grafana:
 
   # Notre dashboard s'affiche comme page d'accueil de Grafana
   grafana.ini:
+    server:
+      # Adresse publique de Grafana (Ingress HTTPS) : utilisée pour ses redirections et ses liens
+      root_url: https://grafana.dotnetgigs.local
     dashboards:
       default_home_dashboard_path: /var/lib/grafana/dashboards/dotnetgigs/dotnetgigs.json
 

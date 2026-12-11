@@ -40,7 +40,8 @@ projet_k8s/
 │   │   ├── templates/
 │   │   │   ├── 01-elasticsearch.yml    stockage des logs (PVC + Deployment + Service)
 │   │   │   ├── 02-kibana.yml           interface de recherche et dashboards
-│   │   │   └── 03-grafana-dashboard.yml  ConfigMap de notre dashboard Grafana
+│   │   │   ├── 03-grafana-dashboard.yml  ConfigMap de notre dashboard Grafana
+│   │   │   └── 04-ingress.yml          accès HTTPS à Grafana, Prometheus et Kibana (+ mot de passe Traefik)
 │   │   ├── dashboards/dotnetgigs.json  notre dashboard Grafana (page d'accueil de Grafana)
 │   │   └── kibana-objects.ndjson   dashboard + recherche d'erreurs à importer dans Kibana
 │   └── dotnetgigs/                 chart Helm de l'application
@@ -110,7 +111,7 @@ Namespaces (tous créés par `helm/00-namespace.yml`) : `dotnetgigs` (applicatio
 | Scalabilité | `templates/10-hpa.yml` | web passe de 2 à 3 pods quand le CPU monte |
 | Sondes | `readinessProbe` / `livenessProbe` | dans chaque Deployment |
 | Métriques | `helm/observabilite/` (section `prometheus`) | Prometheus + kube-state-metrics + node-exporter + metrics-server ; tableaux de bord Grafana (section `grafana`, bonus) |
-| HTTPS | `templates/12-ingress.yml` + `traefik/traefik-values.yaml` | contrôleur Traefik, certificat auto-signé, HTTP redirigé vers HTTPS |
+| HTTPS | `templates/12-ingress.yml` + `traefik/traefik-values.yaml` ; `observabilite/templates/04-ingress.yml` | contrôleur Traefik, certificats auto-signés, HTTP redirigé vers HTTPS ; le site et les outils (Grafana, Prometheus, Kibana) ne sont joignables qu'en HTTPS |
 | ServiceAccount + RBAC | `templates/13-rbac.yml` | jobs-api ne peut que lire les ConfigMaps |
 | NetworkPolicy | `templates/11-networkpolicies.yml` | seules les API parlent à SQL ; seul web parle à identity-api |
 | Logs (EFK) | `helm/observabilite/` | Fluent Bit → Elasticsearch → Kibana (dashboard + recherche d'erreurs) |
@@ -172,6 +173,9 @@ Docker Hub gratuit n'autorise qu'un seul repo privé : les 5 images sont dans le
 | Mot de passe SQL Server | `helm/secrets.enc.yaml`, **chiffré** avec SOPS + age | oui, chiffré |
 | Identifiants Docker Hub | Secret `dockerhub-secret`, créé à la main depuis `~/.docker/config.json` (section 7, étape 2) | non |
 | Clé privée du certificat HTTPS | dossier `certs/` + Secret `dotnetgigs-tls` (section 7, étape 3) | non (`.gitignore`) |
+| Clé privée du certificat des outils | dossier `certs/` + Secret `observabilite-tls` (section 7, étape 3) | non (`.gitignore`) |
+| Mot de passe de Prometheus et Kibana | Secret `observabilite-auth`, créé à la main (section 7, étape 3) | non |
+| Mot de passe de Grafana | Secret `grafana`, généré au hasard par le chart | non |
 | Clé privée age (déchiffrement) | `~/.config/sops/age/keys.txt` | **non, jamais** |
 
 Créer (ou recréer) la clé age et le fichier chiffré :
@@ -258,6 +262,23 @@ seulement la dernière commande :
 kubectl create secret tls dotnetgigs-tls -n dotnetgigs --cert=certs/tls.crt --key=certs/tls.key
 ```
 
+**Certificat et mot de passe des outils** (Grafana, Prometheus, Kibana, accessibles eux aussi en HTTPS) :
+
+```bash
+openssl req -x509 -nodes -newkey rsa:2048 -days 365 -keyout certs/observabilite.key -out certs/observabilite.crt -subj "/CN=grafana.dotnetgigs.local" -addext "subjectAltName=DNS:grafana.dotnetgigs.local,DNS:prometheus.dotnetgigs.local,DNS:kibana.dotnetgigs.local"
+kubectl create secret tls observabilite-tls -n observabilite --cert=certs/observabilite.crt --key=certs/observabilite.key
+
+read -s -p "Mot de passe pour Prometheus et Kibana : " MDP; echo
+kubectl create secret generic observabilite-auth -n observabilite --type=kubernetes.io/basic-auth --from-literal=username=admin --from-literal=password="$MDP"
+unset MDP
+```
+
+Un second certificat auto-signé, pour les 3 adresses des outils, rangé dans le Secret `observabilite-tls` (namespace
+`observabilite`) ; le certificat du site n'est pas modifié. Si `certs/observabilite.crt` existe déjà, ne pas relancer `openssl`.
+`read -s` demande le mot de passe sans l'afficher ni l'écrire dans l'historique du terminal ; le Secret `observabilite-auth`
+(utilisateur `admin`) est lu par Traefik, qui demande ce mot de passe avant d'ouvrir Prometheus ou Kibana
+(ces deux outils n'ont pas de connexion à eux). Grafana garde sa propre page de connexion.
+
 ### Étape 4 : l'application (chart Helm)
 
 ```bash
@@ -303,7 +324,8 @@ vérifier ensuite avec `jobs` qu'il reste un port-forward vers Kibana pour l'ét
 ## 8. Accéder aux applications
 
 minikube tourne dans Docker sur la VM : son adresse (`192.168.49.2`) n'est joignable que depuis la VM.
-On ouvre donc un port-forward par outil (un terminal chacun), qui écoute sur toutes les adresses de la VM.
+On ouvre donc un port-forward vers Traefik, qui écoute sur toutes les adresses de la VM. Tout passe ensuite par
+Traefik en HTTPS : le site **et** les outils (Grafana, Prometheus, Kibana), chacun avec son nom.
 
 **Une seule fois sur la VM : autoriser les ports web 80 et 443.** Linux réserve les ports inférieurs à 1024 à root.
 Ce réglage autorise l'utilisateur normal à les ouvrir ; il est permanent (il reste après un redémarrage) :
@@ -315,34 +337,36 @@ sudo sysctl --system
 
 Si le pare-feu `ufw` est actif sur la VM et que la page ne charge pas depuis le PC : `sudo ufw allow 80,443/tcp`.
 
-**À chaque lancement : un terminal par commande.**
+**À chaque lancement : un seul terminal.**
 
 ```bash
 kubectl port-forward --address 0.0.0.0 -n traefik svc/traefik 80:80 443:443
-kubectl port-forward --address 0.0.0.0 -n observabilite svc/prometheus-server 9090:80
-kubectl port-forward --address 0.0.0.0 -n observabilite svc/kibana 5601:5601
-kubectl port-forward --address 0.0.0.0 -n observabilite svc/grafana 3000:80
 ```
 
 `--address 0.0.0.0` : le port-forward écoute sur toutes les adresses de la VM, donc il est joignable depuis le PC.
-Le site passe par les vrais ports web : pas de numéro de port dans l'adresse, et `http://` est redirigé vers `https://` par Traefik.
+Tout passe par les vrais ports web : pas de numéro de port dans l'adresse, et `http://` est redirigé vers `https://` par Traefik.
 Pour arrêter un ancien port-forward encore ouvert (par exemple sur 8443) : `pkill -f "svc/traefik"`.
 
-| Outil | Adresse depuis le PC |
-|---|---|
-| Site (HTTPS) | `https://dotnetgigs.local` (`http://dotnetgigs.local` est redirigé vers HTTPS) |
-| Prometheus | `http://<IP de la VM>:9090` |
-| Kibana | `http://<IP de la VM>:5601` |
-| Grafana | `http://<IP de la VM>:3000` (utilisateur `admin`, mot de passe ci-dessous) |
+| Outil | Adresse depuis le PC | Connexion |
+|---|---|---|
+| Site | `https://dotnetgigs.local` (`http://` est redirigé vers HTTPS) | aucune |
+| Grafana | `https://grafana.dotnetgigs.local` | page de connexion de Grafana : `admin` + mot de passe ci-dessous |
+| Prometheus | `https://prometheus.dotnetgigs.local` | fenêtre du navigateur : `admin` + mot de passe choisi à l'étape 3 |
+| Kibana | `https://kibana.dotnetgigs.local` | même mot de passe que Prometheus |
 
-Dans notre environnement, l'IP de la VM est `192.168.80.136`. Pour le site, ajouter dans le fichier hosts du PC
-(`C:\Windows\System32\drivers\etc\hosts` sous Windows, `/etc/hosts` sous Linux) :
+Dans notre environnement, l'IP de la VM est `192.168.80.136`. Ajouter dans le fichier hosts du PC
+(`C:\Windows\System32\drivers\etc\hosts` sous Windows, à ouvrir en administrateur ; `/etc/hosts` sous Linux) :
 
 ```
-<IP de la VM>   dotnetgigs.local
+<IP de la VM>   dotnetgigs.local grafana.dotnetgigs.local prometheus.dotnetgigs.local kibana.dotnetgigs.local
 ```
 
-Le certificat est auto-signé : le navigateur affiche une alerte, cliquer sur « Avancé » puis « Continuer ».
+Les certificats sont auto-signés : le navigateur affiche une alerte (une fois pour le site, une fois pour les outils),
+cliquer sur « Avancé » puis « Continuer ».
+
+Prometheus, Grafana et Kibana restent des Services `ClusterIP` : la seule entrée depuis l'extérieur est Traefik, en HTTPS.
+En cas de problème avec l'Ingress, un accès de secours direct reste possible (en HTTP, sans mot de passe, à arrêter ensuite) :
+`kubectl port-forward --address 0.0.0.0 -n observabilite svc/grafana 3000:80` (de même `svc/prometheus-server 9090:80`, `svc/kibana 5601:5601`).
 
 Mot de passe de Grafana : il n'est écrit nulle part dans Git, le chart en génère un aléatoire dans le Secret `grafana` :
 
@@ -461,8 +485,14 @@ kubectl rollout status deploy/traefik -n traefik --timeout=180s
 # Étape 2 : accès au dépôt privé
 kubectl create secret generic dockerhub-secret -n dotnetgigs --from-file=.dockerconfigjson=$HOME/.docker/config.json --type=kubernetes.io/dockerconfigjson
 
-# Étape 3 : certificat (déjà dans certs/, on le range seulement dans le Secret)
+# Étape 3 : certificats (déjà dans certs/, on les range seulement dans les Secrets) + mot de passe des outils
 kubectl create secret tls dotnetgigs-tls -n dotnetgigs --cert=certs/tls.crt --key=certs/tls.key
+# (certificat des outils : créé seulement s'il n'existe pas encore)
+[ -f certs/observabilite.crt ] || openssl req -x509 -nodes -newkey rsa:2048 -days 365 -keyout certs/observabilite.key -out certs/observabilite.crt -subj "/CN=grafana.dotnetgigs.local" -addext "subjectAltName=DNS:grafana.dotnetgigs.local,DNS:prometheus.dotnetgigs.local,DNS:kibana.dotnetgigs.local"
+kubectl create secret tls observabilite-tls -n observabilite --cert=certs/observabilite.crt --key=certs/observabilite.key
+read -s -p "Mot de passe pour Prometheus et Kibana : " MDP; echo
+kubectl create secret generic observabilite-auth -n observabilite --type=kubernetes.io/basic-auth --from-literal=username=admin --from-literal=password="$MDP"
+unset MDP
 
 # Étape 4 : l'application
 sops exec-file helm/secrets.enc.yaml 'helm upgrade --install dotnetgigs helm/dotnetgigs -n dotnetgigs -f {}'
@@ -480,13 +510,10 @@ curl -X POST "http://localhost:5601/api/saved_objects/_import?overwrite=true" -H
 kill %1
 ```
 
-Puis les accès (section 8), un terminal par commande ; le réglage `sysctl` est déjà fait et reste après un redémarrage :
+Puis l'accès (section 8), un seul terminal ; le réglage `sysctl` est déjà fait et reste après un redémarrage :
 
 ```bash
 kubectl port-forward --address 0.0.0.0 -n traefik svc/traefik 80:80 443:443
-kubectl port-forward --address 0.0.0.0 -n observabilite svc/prometheus-server 9090:80
-kubectl port-forward --address 0.0.0.0 -n observabilite svc/kibana 5601:5601
-kubectl port-forward --address 0.0.0.0 -n observabilite svc/grafana 3000:80
 ```
 
 Le mot de passe de Grafana change à chaque réinstallation :
@@ -495,14 +522,14 @@ Le mot de passe de Grafana change à chaque réinstallation :
 kubectl get secret -n observabilite grafana -o jsonpath="{.data.admin-password}" | base64 -d; echo
 ```
 
-| Outil | Adresse depuis le PC |
-|---|---|
-| Site | `https://dotnetgigs.local` |
-| Prometheus | `http://<IP de la VM>:9090` |
-| Kibana | `http://<IP de la VM>:5601` |
-| Grafana | `http://<IP de la VM>:3000` (utilisateur `admin`, s'ouvre sur le dashboard dotnetgigs) |
+| Outil | Adresse depuis le PC | Connexion |
+|---|---|---|
+| Site | `https://dotnetgigs.local` | aucune |
+| Grafana | `https://grafana.dotnetgigs.local` | `admin` + mot de passe ci-dessus (s'ouvre sur le dashboard dotnetgigs) |
+| Prometheus | `https://prometheus.dotnetgigs.local` | `admin` + mot de passe choisi à l'étape 3 |
+| Kibana | `https://kibana.dotnetgigs.local` | même mot de passe que Prometheus |
 
-Dans notre environnement, l'IP de la VM est `192.168.80.136`.
+Les 4 noms pointent vers l'IP de la VM (`192.168.80.136`) dans le fichier hosts du PC (section 8).
 
 ## 11. Démonstrations
 
@@ -582,9 +609,12 @@ helm rollback dotnetgigs 1 -n dotnetgigs
 | HTTP | redirection sur l'entrée `web` de Traefik (`traefik-values.yaml`) | toute requête HTTP est redirigée (301) vers HTTPS |
 | Entrée du site | annotation `router.entrypoints: websecure` | le site n'est servi que sur l'entrée HTTPS |
 | Nom de domaine | `dotnetgigs.local` (valeur `host` de `values.yaml`) | modifiable à l'installation pour un autre cluster |
+| Outils d'administration | 2 Ingress HTTPS dans le chart `observabilite` : `grafana.`, `prometheus.` et `kibana.dotnetgigs.local` | le sujet demande un accès extérieur uniquement en HTTPS : les outils passent eux aussi par Traefik, au lieu de port-forward en HTTP |
+| Mot de passe des outils | Middleware Traefik `basicAuth` devant Prometheus et Kibana (Secret `observabilite-auth`) | ces deux outils n'ont pas de connexion à eux ; Grafana garde sa propre page de connexion |
 
-Écartés : un Service `NodePort`/`LoadBalancer` sur web (pas de HTTPS centralisé) ; les Middlewares Traefik du TP WordPress
-(inutiles : un seul chemin `/`) ; le certificat dans le chart (la clé privée serait dans Git).
+Écartés : un Service `NodePort`/`LoadBalancer` sur web (pas de HTTPS centralisé) ; un Middleware sur le site (inutile :
+un seul chemin `/`, pas de mot de passe demandé aux visiteurs) ; le certificat dans le chart (la clé privée serait dans Git) ;
+les outils en port-forward HTTP (non chiffré, et Prometheus / Kibana ouverts à tout le réseau de la VM sans mot de passe).
 
 ### NetworkPolicies : protéger les pods sensibles
 
@@ -618,8 +648,12 @@ Ce chart reste séparé de celui de l'application : la surveillance est un outil
 (requests et limits sur chaque pod, y compris les petits conteneurs annexes).
 
 Grafana est un bonus (le sujet demande Prometheus) : Prometheus collecte et stocke les métriques, Grafana les affiche
-en tableaux de bord. Il est configuré entièrement dans `values.yaml` (source de données Prometheus et dashboards
-téléchargés au démarrage), sans disque ni mot de passe dans Git.
+en tableaux de bord. Il est configuré entièrement dans `values.yaml` (source de données Prometheus et notre dashboard,
+monté depuis une ConfigMap), sans disque ni mot de passe dans Git.
+
+Les trois interfaces (Grafana, Prometheus, Kibana) sont publiées par Traefik en HTTPS (`templates/04-ingress.yml`),
+comme le site : leurs Services restent en `ClusterIP`. Prometheus et Kibana, qui n'ont pas d'authentification,
+sont protégés par un Middleware Traefik `basicAuth` ; Grafana a déjà sa propre page de connexion.
 
 Tout étant installé en même temps, Fluent Bit peut démarrer avant Elasticsearch : il réessaie alors sans limite
 (`Retry_Limit no_limits`) au lieu de perdre les premiers logs. Les sondes readiness d'Elasticsearch et de Kibana

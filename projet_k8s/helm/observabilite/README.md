@@ -12,7 +12,8 @@ observabilite/
 ├── templates/              nos propres modèles
 │   ├── 01-elasticsearch.yml    Elasticsearch : disque (PVC) + Deployment + Service (port 9200)
 │   ├── 02-kibana.yml           Kibana : Deployment + Service (port 5601)
-│   └── 03-grafana-dashboard.yml  ConfigMap qui contient notre dashboard Grafana
+│   ├── 03-grafana-dashboard.yml  ConfigMap qui contient notre dashboard Grafana
+│   └── 04-ingress.yml          accès HTTPS par Traefik : Grafana, Prometheus, Kibana (+ mot de passe)
 ├── dashboards/
 │   └── dotnetgigs.json     notre dashboard Grafana « dotnetgigs : application et cluster » (page d'accueil)
 ├── kibana-objects.ndjson   dashboard « Service jobs-api » + recherche « Erreurs des services », à importer dans Kibana
@@ -30,7 +31,8 @@ observabilite/
 | Kibana | recherche et dashboards sur les logs | `templates/02-kibana.yml` |
 
 Installation (README principal, section 7, étape 5). Le namespace `observabilite` est créé à l'étape 1 par
-`helm/00-namespace.yml`, comme ceux de l'application et de Traefik :
+`helm/00-namespace.yml`, comme ceux de l'application et de Traefik. Les Secrets `observabilite-tls` (certificat)
+et `observabilite-auth` (mot de passe) sont créés à l'étape 3, avant le chart :
 
 ```bash
 helm dependency build helm/observabilite
@@ -51,10 +53,11 @@ est transmis tel quel aux charts officiels.
 
 | Section | Clés principales |
 |---|---|
+| `ingress` | `domain: dotnetgigs.local` (les outils sont ses sous-domaines `grafana.`, `prometheus.`, `kibana.`), `tlsSecret: observabilite-tls`, `authSecret: observabilite-auth` |
 | `elasticsearch` | `image` 8.15.3, `storage: 5Gi` (disque des logs), `javaOpts: -Xms512m -Xmx512m` (mémoire Java), `resources` |
 | `kibana` | `image` 8.15.3 (même version qu'Elasticsearch, obligatoire), `resources` |
 | `prometheus` | `server.fullnameOverride: prometheus-server` (nom du Service), `retention: 2d`, disque de 2Gi, ressources du serveur, de son conteneur `configmapReload`, de kube-state-metrics et de node-exporter ; `alertmanager` et `pushgateway` désactivés (inutiles ici) |
-| `grafana` | `fullnameOverride: grafana`, `resources`, `persistence` désactivée ; `datasources` : Prometheus (`http://prometheus-server`) branché automatiquement ; `datasources.uid: prometheus` (identifiant fixe utilisé par notre dashboard) ; un seul dashboard, le nôtre : fournisseur `dotnetgigs`, monté depuis la ConfigMap (`dashboardsConfigMaps`), page d'accueil via `grafana.ini` ; pas de mot de passe dans le fichier (généré par le chart dans le Secret `grafana`) |
+| `grafana` | `fullnameOverride: grafana`, `resources`, `persistence` désactivée ; `datasources` : Prometheus (`http://prometheus-server`) branché automatiquement ; `datasources.uid: prometheus` (identifiant fixe utilisé par notre dashboard) ; un seul dashboard, le nôtre : fournisseur `dotnetgigs`, monté depuis la ConfigMap (`dashboardsConfigMaps`), page d'accueil via `grafana.ini` ; pas de mot de passe dans le fichier (généré par le chart dans le Secret `grafana`) ; `grafana.ini server.root_url` : son adresse HTTPS |
 | `fluent-bit` | `fullnameOverride`, `resources`, `testFramework` désactivé, et la configuration ci-dessous |
 
 ### Le chemin d'un log dans Fluent Bit (`fluent-bit.config`)
@@ -77,6 +80,7 @@ Fluent Bit tourne en DaemonSet (un pod par nœud) et lit les fichiers de logs du
 |---|---|
 | `01-elasticsearch.yml` | PVC `elasticsearch-pvc` ; Deployment `replicas: 1`, `strategy: Recreate` ; initContainer `fix-permissions` (busybox, `chown 1000:1000` : donne le disque à l'utilisateur d'Elasticsearch) ; `discovery.type: single-node`, `xpack.security.enabled: false` (pas de mot de passe, accessible seulement dans le cluster) ; readiness HTTP sur `/_cluster/health` (le port s'ouvre avant la fin du démarrage) ; Service port 9200 |
 | `03-grafana-dashboard.yml` | ConfigMap `grafana-dashboard-dotnetgigs` : `.Files.Get` y recopie `dashboards/dotnetgigs.json`. Grafana la monte grâce à `grafana.dashboardsConfigMaps` |
+| `04-ingress.yml` | Middleware Traefik `auth-outils` (`basicAuth` lisant le Secret `observabilite-auth`, `removeHeader: true` pour ne pas transmettre le mot de passe) ; Ingress `outils-avec-mot-de-passe` : `prometheus.` -> `prometheus-server:80` et `kibana.` -> `kibana:5601`, avec l'annotation `router.middlewares: observabilite-auth-outils@kubernetescrd` ; Ingress `grafana` : `grafana.` -> `grafana:80`, sans basic auth (Grafana a sa page de connexion et refuserait l'en-tête). Les deux : entrée `websecure` seulement, `tls` avec `observabilite-tls` |
 | `02-kibana.yml` | `ELASTICSEARCH_HOSTS=http://elasticsearch:9200` ; readiness HTTP sur `/api/status` (sinon Kibana est déclaré prêt trop tôt et l'import échoue en 415) ; liveness après 120 s (démarrage lent) ; Service port 5601 |
 
 ## kibana-objects.ndjson
@@ -93,14 +97,21 @@ Un objet JSON par ligne, importé avec l'API `_import` de Kibana (README princip
 
 Dans Kibana : Analytics -> Dashboards -> « Service jobs-api », ou Analytics -> Discover -> Open -> « Erreurs des services ».
 
-## Accès à Grafana
+## Accès aux outils
+
+Avec le port-forward de Traefik ouvert (README principal, section 8) et les noms dans le fichier hosts du PC :
+
+| Outil | Adresse | Connexion |
+|---|---|---|
+| Grafana | `https://grafana.dotnetgigs.local` | `admin` + mot de passe du Secret `grafana` (commande ci-dessous) |
+| Prometheus | `https://prometheus.dotnetgigs.local` | `admin` + mot de passe du Secret `observabilite-auth` |
+| Kibana | `https://kibana.dotnetgigs.local` | idem |
 
 ```bash
-kubectl port-forward --address 0.0.0.0 -n observabilite svc/grafana 3000:80
 kubectl get secret -n observabilite grafana -o jsonpath="{.data.admin-password}" | base64 -d; echo
 ```
 
-Puis `http://<IP de la VM>:3000`, utilisateur `admin` et le mot de passe affiché.
+Vérifier les Ingress : `kubectl get ingress,middleware -n observabilite`.
 
 ## Notre dashboard Grafana (`dashboards/dotnetgigs.json`)
 

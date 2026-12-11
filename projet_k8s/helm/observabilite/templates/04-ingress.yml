@@ -1,0 +1,87 @@
+# Accès aux outils de surveillance en HTTPS, par le contrôleur Traefik (comme le site, templates du chart dotnetgigs).
+#   navigateur --HTTPS--> Traefik --> Service grafana / prometheus-server / kibana
+# Réglages : values.yaml, section ingress. Les Secrets observabilite-tls et observabilite-auth
+# sont créés à la main avant l'installation (README, étape 3).
+#
+# 1) Middleware Traefik "auth-outils" : demande un utilisateur et un mot de passe (basic auth).
+#    Prometheus et Kibana n'ont pas de connexion à eux : sans ce mot de passe,
+#    n'importe qui pourrait les ouvrir. Il lit le Secret observabilite-auth
+#    (type kubernetes.io/basic-auth : clés username et password).
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: auth-outils
+  labels:
+    app: observabilite
+spec:
+  basicAuth:
+    secret: {{ .Values.ingress.authSecret }}
+    removeHeader: true          # ne transmet pas le mot de passe aux outils derrière Traefik
+---
+# 2) Prometheus et Kibana : HTTPS + mot de passe (le Middleware ci-dessus)
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: outils-avec-mot-de-passe
+  labels:
+    app: observabilite
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    # Format : <namespace>-<nom du Middleware>@kubernetescrd
+    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-auth-outils@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - prometheus.{{ .Values.ingress.domain }}
+        - kibana.{{ .Values.ingress.domain }}
+      secretName: {{ .Values.ingress.tlsSecret }}
+  rules:
+    - host: prometheus.{{ .Values.ingress.domain }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: prometheus-server
+                port:
+                  number: 80
+    - host: kibana.{{ .Values.ingress.domain }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: kibana
+                port:
+                  number: 5601
+---
+# 3) Grafana : HTTPS seulement, il a déjà sa propre page de connexion (admin + mot de passe du Secret grafana).
+#    Pas de basic auth Traefik ici : Grafana lirait l'en-tête et refuserait la connexion.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: grafana
+  labels:
+    app: grafana
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - grafana.{{ .Values.ingress.domain }}
+      secretName: {{ .Values.ingress.tlsSecret }}
+  rules:
+    - host: grafana.{{ .Values.ingress.domain }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: grafana
+                port:
+                  number: 80

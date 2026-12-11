@@ -1,6 +1,6 @@
 # Kibana : le site web pour chercher dans les logs et faire des dashboards.
 # Réglages (image, ressources) : values.yaml, section kibana.
-# Accès : kubectl port-forward --address 0.0.0.0 -n observabilite svc/kibana 5601:5601
+# Accès : https://kibana.dotnetgigs.local (templates/04-ingress.yml, avec mot de passe)
 apiVersion: apps/v1
 kind: Deployment
 metadata:

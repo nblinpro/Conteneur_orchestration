@@ -5,8 +5,17 @@ traefik/
 └── traefik-values.yaml   réglages du chart officiel traefik/traefik : redirection HTTP -> HTTPS, ressources
 ```
 
-Traefik est le programme qui reçoit les requêtes du navigateur et applique l'Ingress de l'application
-(`helm/dotnetgigs/templates/12-ingress.yml`) : `https://dotnetgigs.local` -> Service web.
+Traefik est le programme qui reçoit les requêtes du navigateur et applique les Ingress du projet :
+
+| Adresse | Ingress | Service |
+|---|---|---|
+| `https://dotnetgigs.local` | `helm/dotnetgigs/templates/12-ingress.yml` | web |
+| `https://grafana.dotnetgigs.local` | `helm/observabilite/templates/04-ingress.yml` | grafana |
+| `https://prometheus.dotnetgigs.local` | idem, avec le Middleware `basicAuth` (mot de passe) | prometheus-server |
+| `https://kibana.dotnetgigs.local` | idem, avec le Middleware `basicAuth` | kibana |
+
+C'est la seule porte d'entrée du cluster : tous les autres Services restent en `ClusterIP`.
+Le Middleware (objet `Middleware` de Traefik, CRD installée avec son chart) ajoute la demande de mot de passe.
 
 ## traefik-values.yaml
 

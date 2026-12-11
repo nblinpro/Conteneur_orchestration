@@ -53,7 +53,9 @@
           },
           "refId": "A",
           "expr": "sum(kube_pod_status_ready{namespace=\"dotnetgigs\",condition=\"true\"})",
-          "legendFormat": "prêts"
+          "legendFormat": "prêts",
+          "instant": true,
+          "range": false
         }
       ],
       "fieldConfig": {
@@ -115,7 +117,9 @@
           },
           "refId": "A",
           "expr": "count(kube_deployment_status_replicas_available{namespace=\"dotnetgigs\"} < kube_deployment_spec_replicas{namespace=\"dotnetgigs\"}) or vector(0)",
-          "legendFormat": ""
+          "legendFormat": "",
+          "instant": true,
+          "range": false
         }
       ],
       "fieldConfig": {
@@ -172,8 +176,10 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "kube_horizontalpodautoscaler_status_current_replicas{namespace=\"dotnetgigs\",horizontalpodautoscaler=\"web-hpa\"}",
-          "legendFormat": ""
+          "expr": "max(kube_horizontalpodautoscaler_status_current_replicas{namespace=\"dotnetgigs\",horizontalpodautoscaler=\"web-hpa\"})",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
         }
       ],
       "fieldConfig": {
@@ -231,7 +237,9 @@
           },
           "refId": "A",
           "expr": "sum(increase(kube_pod_container_status_restarts_total{namespace=\"dotnetgigs\"}[1h])) or vector(0)",
-          "legendFormat": ""
+          "legendFormat": "",
+          "instant": true,
+          "range": false
         }
       ],
       "fieldConfig": {
@@ -295,7 +303,9 @@
           },
           "refId": "A",
           "expr": "count(up == 0) or vector(0)",
-          "legendFormat": ""
+          "legendFormat": "",
+          "instant": true,
+          "range": false
         }
       ],
       "fieldConfig": {
@@ -353,7 +363,9 @@
           },
           "refId": "A",
           "expr": "sum(node_memory_MemAvailable_bytes)",
-          "legendFormat": ""
+          "legendFormat": "",
+          "instant": true,
+          "range": false
         }
       ],
       "fieldConfig": {
@@ -415,7 +427,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "kube_deployment_status_replicas_available{namespace=\"dotnetgigs\"}",
+          "expr": "max by (deployment) (kube_deployment_status_replicas_available{namespace=\"dotnetgigs\"})",
           "legendFormat": "{{deployment}}"
         }
       ],
@@ -467,7 +479,7 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "kube_horizontalpodautoscaler_status_current_replicas{namespace=\"dotnetgigs\"}",
+          "expr": "max(kube_horizontalpodautoscaler_status_current_replicas{namespace=\"dotnetgigs\"})",
           "legendFormat": "actuels"
         },
         {
@@ -476,7 +488,7 @@
             "uid": "prometheus"
           },
           "refId": "B",
-          "expr": "kube_horizontalpodautoscaler_status_desired_replicas{namespace=\"dotnetgigs\"}",
+          "expr": "max(kube_horizontalpodautoscaler_status_desired_replicas{namespace=\"dotnetgigs\"})",
           "legendFormat": "souhaités"
         },
         {
@@ -485,7 +497,7 @@
             "uid": "prometheus"
           },
           "refId": "C",
-          "expr": "kube_horizontalpodautoscaler_spec_min_replicas{namespace=\"dotnetgigs\"}",
+          "expr": "max(kube_horizontalpodautoscaler_spec_min_replicas{namespace=\"dotnetgigs\"})",
           "legendFormat": "min"
         },
         {
@@ -494,7 +506,7 @@
             "uid": "prometheus"
           },
           "refId": "D",
-          "expr": "kube_horizontalpodautoscaler_spec_max_replicas{namespace=\"dotnetgigs\"}",
+          "expr": "max(kube_horizontalpodautoscaler_spec_max_replicas{namespace=\"dotnetgigs\"})",
           "legendFormat": "max"
         }
       ],
@@ -663,7 +675,9 @@
           },
           "refId": "A",
           "expr": "sum by (pod) (container_memory_working_set_bytes{namespace=\"dotnetgigs\",container!=\"\"}) / sum by (pod) (kube_pod_container_resource_limits{namespace=\"dotnetgigs\",resource=\"memory\"})",
-          "legendFormat": "{{pod}}"
+          "legendFormat": "{{pod}}",
+          "instant": true,
+          "range": false
         }
       ],
       "fieldConfig": {

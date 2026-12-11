@@ -24,7 +24,7 @@ dotnetgigs/
     └── 13-rbac.yml               ServiceAccount + Role + RoleBinding : jobs-api ne peut que lire les ConfigMaps
 ```
 
-Installation (README principal, section 7, étape 4), après les namespaces et les Secrets des étapes 1 à 3 :
+Installation (README principal, étape 4.7), après les namespaces et les Secrets des étapes 4.4 à 4.6 :
 
 ```bash
 sops exec-file helm/secrets.enc.yaml 'helm upgrade --install dotnetgigs helm/dotnetgigs -n dotnetgigs -f {}'
@@ -89,7 +89,7 @@ sur le même nœud (`topologyKey: kubernetes.io/hostname`) que les pods visés, 
 | `09-web.yml` | Pas de `replicas` : c'est l'HPA qui fixe le nombre de pods (sinon chaque `helm upgrade` l'écraserait). Affinité vers jobs-api et applicants-api (poids 50 chacun). `ApiSettings__JobsApiUrl=http://jobs-api`, `ApiSettings__IdentityApiUrl=http://identity-api`. |
 | `10-hpa.yml` | `scaleTargetRef` : le Deployment web. `minReplicas: 2`, `maxReplicas: 3`. Métrique CPU en `AverageValue: 50m` : la request de web n'est que de 4m, un seuil en pourcentage serait atteint tout de suite. |
 | `11-networkpolicies.yml` | `sql-data-from-api` : seuls les pods `jobs-api` et `applicants-api` entrent sur le port 1433. `identity-api-from-web` : seul `web` entre sur le port 80. Dès qu'une NetworkPolicy vise un pod, tout le reste du trafic entrant est refusé. |
-| `12-ingress.yml` | `ingressClassName: traefik` ; annotation `router.entrypoints: websecure` (HTTPS uniquement) ; `tls.secretName: dotnetgigs-tls` (certificat de l'étape 3) ; `host: dotnetgigs.local`, chemin `/` -> Service `web:80`. |
+| `12-ingress.yml` | `ingressClassName: traefik` ; annotation `router.entrypoints: websecure` (HTTPS uniquement) ; `tls.secretName: dotnetgigs-tls` (certificat de l'étape 4.6) ; `host: dotnetgigs.local`, chemin `/` -> Service `web:80`. |
 | `13-rbac.yml` | ServiceAccount `jobs-api-sa` (identité du pod) ; Role `jobs-api-role` : `get` et `list` sur les `configmaps`, rien d'autre ; RoleBinding qui donne ce Role à ce compte. |
 
 Voir ce que Helm génère, sans rien installer :

@@ -10,7 +10,7 @@
 ports:
   web:
     # Sujet : accès uniquement en HTTPS. Toute requête HTTP reçoit une
-    # redirection permanente (301) vers la même adresse en HTTPS.
+    # redirection permanente (308) vers la même adresse en HTTPS.
     http:
       redirections:
         entryPoint:

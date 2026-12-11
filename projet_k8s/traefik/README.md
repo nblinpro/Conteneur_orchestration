@@ -37,14 +37,14 @@ resources:
 |---|---|
 | `ports.web` | l'entrée HTTP de Traefik (port 80 du Service) ; `websecure` est l'entrée HTTPS (port 443) |
 | `redirections.entryPoint.to: websecure` | toute requête HTTP est renvoyée vers l'entrée HTTPS |
-| `scheme: https`, `permanent: true` | l'adresse de redirection commence par `https://`, avec le code 301 (permanent) |
+| `scheme: https`, `permanent: true` | l'adresse de redirection commence par `https://`, avec le code 308 (redirection permanente : comme 301, mais le navigateur garde la même méthode, GET ou POST) |
 | `resources` | limites du pod Traefik (le sujet en demande sur chaque pod) |
 
 Les ports eux-mêmes (80/443 du Service, 8000/8443 dans le pod) sont les valeurs par défaut du chart officiel.
 
 ## Installation
 
-Le namespace `traefik` est créé par `helm/00-namespace.yml` (README principal, section 7, étape 1) :
+Le namespace `traefik` est créé par `helm/00-namespace.yml` (README principal, étape 4.4) :
 
 ```bash
 kubectl apply -f helm/00-namespace.yml
@@ -56,7 +56,7 @@ Pourquoi pas dans le chart de l'application : le sujet l'interdit (« pas de con
 le contrôleur est partagé par toutes les applications et installé une seule fois ; deux contrôleurs se disputeraient
 les ports 80 et 443. Le chart de l'application peut ainsi s'installer sur n'importe quel cluster qui a déjà un contrôleur.
 
-## Accès depuis le PC (README principal, section 8)
+## Accès depuis le PC (README principal, étape 4.9)
 
 ```
 PC ──► VM :80 / :443 ──► port-forward ──► Service traefik :80 / :443 ──► pod Traefik ──► Ingress ──► Service web
@@ -77,6 +77,6 @@ Puis, à chaque lancement :
 kubectl port-forward --address 0.0.0.0 -n traefik svc/traefik 80:80 443:443
 ```
 
-Résultat : `https://dotnetgigs.local` sans numéro de port, et `http://dotnetgigs.local` redirigé (301) vers HTTPS
+Résultat : `https://dotnetgigs.local` sans numéro de port, et `http://dotnetgigs.local` redirigé (308) vers HTTPS
 grâce à la redirection de `traefik-values.yaml`. Sur AKS, le Service obtiendrait une IP publique sur 80/443,
 sans port-forward ni changement du chart.

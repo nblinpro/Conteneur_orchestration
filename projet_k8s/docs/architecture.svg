@@ -48,7 +48,7 @@
   <text class="t" x="302" y="398">Contrôleur</text>
   <text class="t" x="302" y="416">Traefik</text>
   <text class="s" x="302" y="436">chart traefik/traefik</text>
-  <text class="s" x="302" y="450">:80 → 301, :443 TLS</text>
+  <text class="s" x="302" y="450">:80 → 308, :443 TLS</text>
 
   <!-- ns dotnetgigs -->
   <rect x="405" y="90" width="965" height="560" rx="10" fill="#ffffff" fill-opacity="0.6" stroke="#4f46e5" stroke-dasharray="5 3"/>

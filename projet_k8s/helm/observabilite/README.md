@@ -30,9 +30,9 @@ observabilite/
 | Elasticsearch | stocke les logs | `templates/01-elasticsearch.yml` |
 | Kibana | recherche et dashboards sur les logs | `templates/02-kibana.yml` |
 
-Installation (README principal, section 7, étape 5). Le namespace `observabilite` est créé à l'étape 1 par
+Installation (README principal, étape 4.8). Le namespace `observabilite` est créé à l'étape 4.4 par
 `helm/00-namespace.yml`, comme ceux de l'application et de Traefik. Les Secrets `observabilite-tls` (certificat)
-et `observabilite-auth` (mot de passe) sont créés à l'étape 3, avant le chart :
+et `observabilite-auth` (mot de passe) sont créés à l'étape 4.6, avant le chart :
 
 ```bash
 helm dependency build helm/observabilite
@@ -85,7 +85,7 @@ Fluent Bit tourne en DaemonSet (un pod par nœud) et lit les fichiers de logs du
 
 ## kibana-objects.ndjson
 
-Un objet JSON par ligne, importé avec l'API `_import` de Kibana (README principal, section 7, étape 5) :
+Un objet JSON par ligne, importé avec l'API `_import` de Kibana (README principal, étape 4.8) :
 
 | Objet | Contenu |
 |---|---|
@@ -99,7 +99,7 @@ Dans Kibana : Analytics -> Dashboards -> « Service jobs-api », ou Analytics ->
 
 ## Accès aux outils
 
-Avec le port-forward de Traefik ouvert (README principal, section 8) et les noms dans le fichier hosts du PC :
+Avec le port-forward de Traefik ouvert (README principal, étape 4.9) et les noms dans le fichier hosts du PC :
 
 | Outil | Adresse | Connexion |
 |---|---|---|

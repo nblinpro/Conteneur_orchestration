@@ -108,18 +108,29 @@ Page d'accueil de Grafana, rafraîchie toutes les 10 secondes, toutes les requê
 
 | Panneau | Requête PromQL (résumé) | Ce qu'il montre |
 |---|---|---|
-| Pods prêts | `sum(kube_pod_status_ready{namespace="dotnetgigs",condition="true"})` | 11 attendus (sondes readiness) |
-| Déploiements incomplets | disponibles `<` demandés | passe à 1 quand SQL Server est arrêté |
+| Services arrêtés ou incomplets | Deployments avec 0 pod disponible, ou moins que demandé | passe à 1 quand SQL Server est arrêté (`--replicas=0`) |
+| Pods prêts | `kube_pod_status_ready{namespace="dotnetgigs",condition="true"}` | 11 attendus (sondes readiness) |
 | Pods web (HPA) | `kube_horizontalpodautoscaler_status_current_replicas` | 2, ou 3 sous charge |
+| Requêtes HTTP / s | `rate(traefik_service_requests_total[5m])` | trafic du site, mesuré par Traefik |
+| Erreurs HTTP 5xx | requêtes en `code=~"5.."` / toutes les requêtes, en % | erreurs serveur (ex. SQL arrêté) |
+| Temps de réponse p95 | `histogram_quantile(0.95, ...traefik_service_request_duration_seconds_bucket...)` | 95 % des requêtes répondent en moins de ce temps |
+| État de chaque service | `kube_deployment_status_replicas_available`, une tuile par Deployment | vert, ou rouge « ARRÊTÉ » |
 | Redémarrages (1 h) | `increase(kube_pod_container_status_restarts_total[1h])` | redémarrages automatiques |
 | Cibles Prometheus en panne | `count(up == 0)` | 0 = tout est UP |
-| Mémoire libre du nœud | `node_memory_MemAvailable_bytes` | node-exporter |
-| Pods disponibles par déploiement | `kube_deployment_status_replicas_available` | une courbe par service |
+| Disponibilité des services dans le temps | disponibles `>= bool 1` (frise) | la coupure de SQL Server pendant la démo |
+| Requêtes / s par code, temps de réponse | métriques de Traefik (`traefik_service_*`) | 2xx / 4xx / 5xx ; p50, p95, p99 |
 | Réplicas de web : HPA | actuels, souhaités, min, max | la démo de charge |
+| CPU moyen par pod web et cible | CPU des pods web / nombre de pods prêts, comparé à `kube_horizontalpodautoscaler_spec_target_metric` (50m) | pourquoi l'HPA ajoute un pod |
 | CPU / Mémoire par application | cAdvisor (`container_cpu_usage_seconds_total`, `container_memory_working_set_bytes`) regroupé par application | consommation réelle |
 | Mémoire utilisée / limite | working set / `kube_pod_container_resource_limits` | proximité de la limite (OOMKilled à 100 %) |
 | Redémarrages par pod | `increase(...restarts_total[10m])` | quels pods redémarrent |
-| CPU du nœud, pods par namespace, API server | node-exporter, kube-state-metrics, `apiserver_request_total` | vue du cluster et du plan de contrôle |
+| CPU et mémoire du nœud, pods par namespace, API server | node-exporter, kube-state-metrics, `apiserver_request_total` | vue du cluster et du plan de contrôle |
+
+Annotations (traits verticaux sur les graphiques) : redémarrages de pods (orange) et changements de réplicas (bleu).
+
+Les métriques de Traefik sont déjà collectées : le chart Traefik pose les annotations `prometheus.io/scrape`
+sur son pod (port 9100), et Prometheus les lit (job `kubernetes-pods`). Prometheus interroge ses cibles toutes
+les minutes, d'où des fenêtres de 2 à 5 minutes dans les `rate(...)`.
 
 Modifier le dashboard : le changer dans Grafana, puis Partager -> Exporter -> JSON, remplacer `dashboards/dotnetgigs.json`
 et relancer `helm upgrade` (les modifications faites seulement dans Grafana sont perdues au redémarrage du pod).

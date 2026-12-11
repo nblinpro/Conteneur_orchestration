@@ -383,12 +383,19 @@ kubectl exec -n observabilite deploy/elasticsearch -c elasticsearch -- curl -s '
 
 | Partie | Panneaux |
 |---|---|
-| État de l'application | pods prêts (11 attendus), déploiements incomplets, pods web de l'HPA, redémarrages sur 1 h, cibles Prometheus en panne, mémoire libre du nœud ; pods disponibles par déploiement ; réplicas de web (actuels, souhaités, min, max) |
+| Vue d'ensemble | services arrêtés ou incomplets, pods prêts (11 attendus), pods web de l'HPA, requêtes HTTP / s, part d'erreurs 5xx, temps de réponse p95 ; une tuile par service (verte, ou rouge « ARRÊTÉ ») ; redémarrages sur 1 h ; cibles Prometheus en panne |
+| Disponibilité et trafic HTTP | frise de disponibilité de chaque service ; requêtes / s par code HTTP (2xx vert, 4xx orange, 5xx rouge) ; temps de réponse p50 / p95 / p99. Le trafic vient des métriques de Traefik |
+| Montée en charge (HPA) | réplicas de web (actuels, souhaités, min, max) ; CPU moyen par pod web comparé à la cible de 50m de l'HPA |
 | Ressources | CPU et mémoire par application ; mémoire utilisée / limite de chaque pod ; redémarrages par pod |
-| Cluster | CPU du nœud ; pods en marche par namespace ; requêtes à l'API Kubernetes (plan de contrôle) |
+| Cluster | CPU et mémoire du nœud ; pods en marche par namespace ; requêtes à l'API Kubernetes (plan de contrôle) |
 
-Pendant les démonstrations : la courbe de `sql-data` tombe à 0 quand on arrête SQL Server (section 11),
-et les réplicas de web passent de 2 à 3 avec le load-generator.
+Les redémarrages de pods (marque orange) et les changements de réplicas (marque bleue, ex. `kubectl scale` ou l'HPA)
+apparaissent en traits verticaux sur tous les graphiques.
+
+Pendant les démonstrations (section 11) :
+- **arrêt de SQL Server** : la tuile `sql-data` passe au rouge « ARRÊTÉ », « Services arrêtés ou incomplets » passe à 1,
+  la frise montre la coupure et des erreurs 5xx apparaissent dès qu'on recharge le site ;
+- **charge** : le CPU moyen de web dépasse la ligne rouge de 50m, et les réplicas de web passent de 2 à 3.
 C'est le seul dashboard de Grafana : il est créé par le chart à chaque démarrage (Dashboards -> dossier « dotnetgigs »).
 
 **Kibana** :

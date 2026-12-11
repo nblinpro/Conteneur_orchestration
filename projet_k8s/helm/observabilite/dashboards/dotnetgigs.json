@@ -1,7 +1,7 @@
 {
   "uid": "dotnetgigs",
   "title": "dotnetgigs : application et cluster",
-  "description": "Dashboard du projet : état des pods, HPA, ressources (requests/limits), redémarrages et cluster. Source : Prometheus.",
+  "description": "Dashboard du projet : état des services, trafic HTTP (Traefik), HPA, ressources (requests/limits), redémarrages et cluster. Source : Prometheus.",
   "tags": [
     "dotnetgigs",
     "kubernetes"
@@ -13,14 +13,14 @@
     "to": "now"
   },
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "editable": true,
   "graphTooltip": 1,
   "panels": [
     {
       "id": 1,
       "type": "row",
-      "title": "État de l'application (namespace dotnetgigs)",
+      "title": "Vue d'ensemble",
       "collapsed": false,
       "gridPos": {
         "x": 0,
@@ -33,8 +33,8 @@
     {
       "id": 2,
       "type": "stat",
-      "title": "Pods prêts",
-      "description": "Pods du namespace dotnetgigs dont toutes les sondes readiness répondent (11 attendus).",
+      "title": "Services arrêtés ou incomplets",
+      "description": "Deployments du namespace dotnetgigs qui n'ont aucun pod disponible (ex. sql-data mis à 0 réplica) ou moins de pods que demandé.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -52,8 +52,70 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "sum(kube_pod_status_ready{namespace=\"dotnetgigs\",condition=\"true\"})",
-          "legendFormat": "prêts",
+          "expr": "count((max by (deployment) (kube_deployment_status_replicas_available{namespace=\"dotnetgigs\"}) < 1) or (max by (deployment) (kube_deployment_status_replicas_available{namespace=\"dotnetgigs\"}) < max by (deployment) (kube_deployment_spec_replicas{namespace=\"dotnetgigs\"}))) or vector(0)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Pods prêts",
+      "description": "Pods du namespace dotnetgigs dont toutes les sondes readiness répondent (11 attendus).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 4,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "sum(max by (pod) (kube_pod_status_ready{namespace=\"dotnetgigs\",condition=\"true\"}))",
+          "legendFormat": "",
           "instant": true,
           "range": false
         }
@@ -76,67 +138,8 @@
                 "value": 11
               }
             ]
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "colorMode": "background",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "center"
-      }
-    },
-    {
-      "id": 3,
-      "type": "stat",
-      "title": "Déploiements incomplets",
-      "description": "Déploiements qui ont moins de pods disponibles que demandé (0 = tout va bien). Passe à 1 quand on arrête SQL Server.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "x": 4,
-        "y": 1,
-        "w": 4,
-        "h": 4
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
           },
-          "refId": "A",
-          "expr": "count(kube_deployment_status_replicas_available{namespace=\"dotnetgigs\"} < kube_deployment_spec_replicas{namespace=\"dotnetgigs\"}) or vector(0)",
-          "legendFormat": "",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "red",
-                "value": 1
-              }
-            ]
-          }
+          "decimals": 0
         },
         "overrides": []
       },
@@ -151,14 +154,15 @@
         "colorMode": "background",
         "graphMode": "none",
         "textMode": "value",
-        "justifyMode": "center"
+        "justifyMode": "center",
+        "orientation": "auto"
       }
     },
     {
       "id": 4,
       "type": "stat",
       "title": "Pods web (HPA)",
-      "description": "Nombre actuel de pods web, décidé par l'HorizontalPodAutoscaler (2 à 3 selon le CPU).",
+      "description": "Nombre actuel de pods web décidé par l'HPA : 2 au repos, jusqu'à 3 sous charge.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -190,13 +194,10 @@
               {
                 "color": "blue",
                 "value": null
-              },
-              {
-                "color": "orange",
-                "value": 3
               }
             ]
-          }
+          },
+          "decimals": 0
         },
         "overrides": []
       },
@@ -211,14 +212,15 @@
         "colorMode": "background",
         "graphMode": "none",
         "textMode": "value",
-        "justifyMode": "center"
+        "justifyMode": "center",
+        "orientation": "auto"
       }
     },
     {
       "id": 5,
       "type": "stat",
-      "title": "Redémarrages (1 h)",
-      "description": "Redémarrages de conteneurs dans la dernière heure (sonde liveness, plantage, OOMKilled).",
+      "title": "Requêtes HTTP / s",
+      "description": "Requêtes reçues par Traefik pour le site (moyenne sur 5 minutes). Source : métriques de Traefik.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -226,6 +228,294 @@
       "gridPos": {
         "x": 12,
         "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "sum(rate(traefik_service_requests_total{service=~\"dotnetgigs-.*\"}[5m])) or vector(0)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "unit": "reqps",
+          "decimals": 2
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Erreurs HTTP 5xx (5 min)",
+      "description": "Part des réponses en erreur serveur (500, 502, 503...) sur 5 minutes, ex. quand SQL Server est arrêté.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "(100 * sum(rate(traefik_service_requests_total{service=~\"dotnetgigs-.*\",code=~\"5..\"}[5m]) or vector(0)) / (sum(rate(traefik_service_requests_total{service=~\"dotnetgigs-.*\"}[5m])) > 0)) or vector(0)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 5
+              }
+            ]
+          },
+          "unit": "percent",
+          "decimals": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 7,
+      "type": "stat",
+      "title": "Temps de réponse p95",
+      "description": "95 % des requêtes reçoivent leur réponse en moins de ce temps (5 minutes, mesuré par Traefik).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 1,
+        "w": 4,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(traefik_service_request_duration_seconds_bucket{service=~\"dotnetgigs-.*\"}[5m])))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 3
+              }
+            ]
+          },
+          "unit": "s",
+          "decimals": 2,
+          "mappings": [
+            {
+              "type": "special",
+              "options": {
+                "match": "nan",
+                "result": {
+                  "text": "pas de trafic",
+                  "color": "text"
+                }
+              }
+            },
+            {
+              "type": "special",
+              "options": {
+                "match": "null",
+                "result": {
+                  "text": "pas de trafic",
+                  "color": "text"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 8,
+      "type": "stat",
+      "title": "État de chaque service",
+      "description": "Pods disponibles par Deployment. Rouge = ARRÊTÉ (aucun pod prêt).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 16,
+        "h": 4
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "max by (deployment) (kube_deployment_status_replicas_available{namespace=\"dotnetgigs\"})",
+          "legendFormat": "{{deployment}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "decimals": 0,
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "ARRÊTÉ",
+                  "color": "red"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center",
+        "orientation": "auto"
+      }
+    },
+    {
+      "id": 9,
+      "type": "stat",
+      "title": "Redémarrages (1 h)",
+      "description": "Redémarrages de conteneurs dans dotnetgigs sur la dernière heure (sondes liveness, crash).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 5,
         "w": 4,
         "h": 4
       },
@@ -244,7 +534,6 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "decimals": 0,
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -262,7 +551,7 @@
               }
             ]
           },
-          "unit": "none"
+          "decimals": 0
         },
         "overrides": []
       },
@@ -277,21 +566,22 @@
         "colorMode": "background",
         "graphMode": "none",
         "textMode": "value",
-        "justifyMode": "center"
+        "justifyMode": "center",
+        "orientation": "auto"
       }
     },
     {
-      "id": 6,
+      "id": 10,
       "type": "stat",
       "title": "Cibles Prometheus en panne",
-      "description": "Cibles que Prometheus n'arrive pas à interroger (up == 0). 0 = toutes les cibles sont UP.",
+      "description": "Cibles que Prometheus n'arrive pas à interroger (0 = toutes UP).",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 16,
-        "y": 1,
+        "x": 20,
+        "y": 5,
         "w": 4,
         "h": 4
       },
@@ -322,7 +612,8 @@
                 "value": 1
               }
             ]
-          }
+          },
+          "decimals": 0
         },
         "overrides": []
       },
@@ -337,23 +628,37 @@
         "colorMode": "background",
         "graphMode": "none",
         "textMode": "value",
-        "justifyMode": "center"
+        "justifyMode": "center",
+        "orientation": "auto"
       }
     },
     {
-      "id": 7,
-      "type": "stat",
-      "title": "Mémoire libre du nœud",
-      "description": "Mémoire disponible sur le nœud minikube (node-exporter).",
+      "id": 11,
+      "type": "row",
+      "title": "Disponibilité et trafic HTTP",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 12,
+      "type": "state-timeline",
+      "title": "Disponibilité des services dans le temps",
+      "description": "Vert = au moins un pod prêt, rouge = service arrêté. Montre la panne de SQL Server pendant la démo.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 20,
-        "y": 1,
-        "w": 4,
-        "h": 4
+        "x": 0,
+        "y": 10,
+        "w": 24,
+        "h": 7
       },
       "targets": [
         {
@@ -362,14 +667,15 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "sum(node_memory_MemAvailable_bytes)",
-          "legendFormat": "",
-          "instant": true,
-          "range": false
+          "expr": "max by (deployment) (kube_deployment_status_replicas_available{namespace=\"dotnetgigs\"}) >= bool 1",
+          "legendFormat": "{{deployment}}"
         }
       ],
       "fieldConfig": {
         "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -378,45 +684,60 @@
                 "value": null
               },
               {
-                "color": "orange",
-                "value": 1000000000.0
-              },
-              {
                 "color": "green",
-                "value": 2000000000.0
+                "value": 1
               }
             ]
           },
-          "unit": "bytes"
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Arrêté",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "Disponible",
+                  "color": "green"
+                }
+              }
+            }
+          ],
+          "custom": {
+            "fillOpacity": 80,
+            "lineWidth": 0
+          }
         },
         "overrides": []
       },
       "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
+        "showValue": "never",
+        "mergeValues": true,
+        "rowHeight": 0.8,
+        "alignValue": "left",
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
         },
-        "colorMode": "background",
-        "graphMode": "none",
-        "textMode": "value",
-        "justifyMode": "center"
+        "tooltip": {
+          "mode": "single"
+        }
       }
     },
     {
-      "id": 8,
+      "id": 13,
       "type": "timeseries",
-      "title": "Pods disponibles par déploiement",
-      "description": "Pods prêts de chaque Deployment. Une courbe qui tombe à 0 = service arrêté (ex. sql-data mis à 0 réplica).",
+      "title": "Requêtes HTTP / s par code de réponse",
+      "description": "Trafic du site vu par Traefik, par code HTTP : 2xx (vert) = OK, 3xx = redirections, 4xx (orange) = erreur client, 5xx (rouge) = erreur serveur.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
         "x": 0,
-        "y": 5,
+        "y": 17,
         "w": 12,
         "h": 8
       },
@@ -427,8 +748,8 @@
             "uid": "prometheus"
           },
           "refId": "A",
-          "expr": "max by (deployment) (kube_deployment_status_replicas_available{namespace=\"dotnetgigs\"})",
-          "legendFormat": "{{deployment}}"
+          "expr": "sum by (code) (rate(traefik_service_requests_total{service=~\"dotnetgigs-.*\"}[5m]))",
+          "legendFormat": "HTTP {{code}}"
         }
       ],
       "fieldConfig": {
@@ -438,10 +759,71 @@
             "fillOpacity": 10,
             "showPoints": "never"
           },
-          "decimals": 0,
-          "min": 0
+          "min": 0,
+          "unit": "reqps"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "HTTP 2.*"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "HTTP 3.*"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "HTTP 4.*"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "HTTP 5.*"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
@@ -458,7 +840,91 @@
       }
     },
     {
-      "id": 9,
+      "id": 14,
+      "type": "timeseries",
+      "title": "Temps de réponse du site",
+      "description": "Médiane (p50), p95 et p99 des temps de réponse mesurés par Traefik, sur 5 minutes.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 17,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le) (rate(traefik_service_request_duration_seconds_bucket{service=~\"dotnetgigs-.*\"}[5m])))",
+          "legendFormat": "p50 (médiane)"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(traefik_service_request_duration_seconds_bucket{service=~\"dotnetgigs-.*\"}[5m])))",
+          "legendFormat": "p95"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "C",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(traefik_service_request_duration_seconds_bucket{service=~\"dotnetgigs-.*\"}[5m])))",
+          "legendFormat": "p99"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "min": 0,
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 15,
+      "type": "row",
+      "title": "Montée en charge (HPA de web)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 25,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 16,
       "type": "timeseries",
       "title": "Réplicas de web : HPA",
       "description": "Pods web actuels et souhaités par l'HPA, avec les bornes min (2) et max (3). La démo load-generator fait passer de 2 à 3.",
@@ -467,8 +933,8 @@
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 12,
-        "y": 5,
+        "x": 0,
+        "y": 26,
         "w": 12,
         "h": 8
       },
@@ -537,20 +1003,108 @@
       }
     },
     {
-      "id": 10,
+      "id": 17,
+      "type": "timeseries",
+      "title": "CPU moyen par pod web et cible de l'HPA",
+      "description": "L'HPA ajoute un pod web quand le CPU moyen dépasse la cible (50m, ligne rouge pointillée), et en retire un quand il redescend.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 26,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "1000 * sum(rate(container_cpu_usage_seconds_total{namespace=\"dotnetgigs\",pod=~\"web-.*\",container!=\"\"}[2m])) / count(count by (pod) (kube_pod_status_ready{namespace=\"dotnetgigs\",pod=~\"web-.*\",condition=\"true\"} == 1))",
+          "legendFormat": "CPU moyen par pod web"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "B",
+          "expr": "1000 * max(kube_horizontalpodautoscaler_spec_target_metric{namespace=\"dotnetgigs\",horizontalpodautoscaler=\"web-hpa\"})",
+          "legendFormat": "cible de l'HPA"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "min": 0,
+          "unit": "suffix:m"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": "cible.*"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "red"
+                }
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    10,
+                    10
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 18,
       "type": "row",
       "title": "Ressources (requests et limits du sujet)",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 13,
+        "y": 34,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 11,
+      "id": 19,
       "type": "timeseries",
       "title": "CPU par application",
       "description": "CPU consommé par application (somme de ses pods), en cœurs. 0.05 = 50m, le seuil de l'HPA de web.",
@@ -560,7 +1114,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 14,
+        "y": 35,
         "w": 12,
         "h": 8
       },
@@ -601,7 +1155,7 @@
       }
     },
     {
-      "id": 12,
+      "id": 20,
       "type": "timeseries",
       "title": "Mémoire par application",
       "description": "Mémoire utilisée (working set) par application, somme de ses pods.",
@@ -611,7 +1165,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 14,
+        "y": 35,
         "w": 12,
         "h": 8
       },
@@ -653,7 +1207,7 @@
       }
     },
     {
-      "id": 13,
+      "id": 21,
       "type": "bargauge",
       "title": "Mémoire utilisée / limite, par pod",
       "description": "Part de la limite mémoire (values.yaml) utilisée par chaque pod. À 100 %, le pod est tué (OOMKilled) puis redémarré.",
@@ -663,7 +1217,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 22,
+        "y": 43,
         "w": 12,
         "h": 9
       },
@@ -719,7 +1273,7 @@
       }
     },
     {
-      "id": 14,
+      "id": 22,
       "type": "timeseries",
       "title": "Redémarrages par pod (10 min)",
       "description": "Redémarrages de conteneurs sur 10 minutes glissantes : les API redémarrent quand SQL Server ou RabbitMQ ne répondent pas.",
@@ -729,7 +1283,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 22,
+        "y": 43,
         "w": 12,
         "h": 9
       },
@@ -771,20 +1325,20 @@
       }
     },
     {
-      "id": 15,
+      "id": 23,
       "type": "row",
       "title": "Cluster",
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 31,
+        "y": 52,
         "w": 24,
         "h": 1
       },
       "panels": []
     },
     {
-      "id": 16,
+      "id": 24,
       "type": "timeseries",
       "title": "CPU du nœud",
       "description": "Part du CPU du nœud minikube utilisée (node-exporter).",
@@ -794,8 +1348,8 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 32,
-        "w": 8,
+        "y": 53,
+        "w": 6,
         "h": 7
       },
       "targets": [
@@ -830,7 +1384,60 @@
       }
     },
     {
-      "id": 17,
+      "id": 25,
+      "type": "timeseries",
+      "title": "Mémoire du nœud",
+      "description": "Part de la mémoire du nœud minikube utilisée (node-exporter).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 53,
+        "w": 6,
+        "h": 7
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "refId": "A",
+          "expr": "100 * (1 - sum(node_memory_MemAvailable_bytes) / sum(node_memory_MemTotal_bytes))",
+          "legendFormat": "mémoire utilisée"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never"
+          },
+          "min": 0,
+          "unit": "percent",
+          "max": 100
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 26,
       "type": "timeseries",
       "title": "Pods en marche par namespace",
       "description": "Pods en phase Running dans chaque namespace (kube-state-metrics).",
@@ -839,9 +1446,9 @@
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 8,
-        "y": 32,
-        "w": 8,
+        "x": 12,
+        "y": 53,
+        "w": 6,
         "h": 7
       },
       "targets": [
@@ -875,7 +1482,7 @@
       }
     },
     {
-      "id": 18,
+      "id": 27,
       "type": "timeseries",
       "title": "Plan de contrôle : requêtes à l'API Kubernetes",
       "description": "Requêtes par seconde reçues par l'API server, par code de réponse (métriques du plan de contrôle).",
@@ -884,9 +1491,9 @@
         "uid": "prometheus"
       },
       "gridPos": {
-        "x": 16,
-        "y": 32,
-        "w": 8,
+        "x": 18,
+        "y": 53,
+        "w": 6,
         "h": 7
       },
       "targets": [
@@ -924,6 +1531,33 @@
     "list": []
   },
   "annotations": {
-    "list": []
+    "list": [
+      {
+        "name": "Redémarrages de pods",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "enable": true,
+        "iconColor": "orange",
+        "step": "60s",
+        "expr": "sum by (pod) (changes(kube_pod_container_status_restarts_total{namespace=\"dotnetgigs\"}[2m])) > 0",
+        "titleFormat": "Redémarrage",
+        "textFormat": "{{pod}}"
+      },
+      {
+        "name": "Changements de réplicas",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "enable": true,
+        "iconColor": "blue",
+        "step": "60s",
+        "expr": "max by (deployment) (changes(kube_deployment_spec_replicas{namespace=\"dotnetgigs\"}[2m])) > 0",
+        "titleFormat": "Réplicas modifiés",
+        "textFormat": "{{deployment}}"
+      }
+    ]
   }
 }

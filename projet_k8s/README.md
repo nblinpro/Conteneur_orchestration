@@ -507,7 +507,7 @@ kubectl apply -f scripts/load-generator.yml       # terminal 2 : on lance la cha
 kubectl delete -f scripts/load-generator.yml      # on arrête la charge
 ```
 
-Après environ 1 minute, web passe de 2 à 3 pods. Il redescend à 2 environ 5 minutes après l'arrêt.
+Après environ 1 minute, web passe de 2 à 3 pods. Il redescend à 2 environ 10/15 minutes après l'arrêt.
 
 **Redémarrage automatique** : `kubectl delete pod -n dotnetgigs -l app=jobs-api` → les pods sont recréés tout de suite.
 
